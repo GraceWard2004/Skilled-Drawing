@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { scanLibrary, summarise, pictureId, placeOf, loadDetails, saveDetails, detailsFor, RIGHTS, DETAILS_FILE } from '../server/library.mjs';
+import { scanLibrary, summarise, pictureId, placeOf, loadDetails, saveDetails, detailsFor, folderDetails, RIGHTS, DETAILS_FILE, FOLDER_FILE } from '../server/library.mjs';
 import { picture } from '../tools/png.mjs';
 
 let root;
@@ -99,6 +99,25 @@ test('sizes are remembered between scans, and a file that changed is read again'
   const again = await scanLibrary(root, { cache: told }), c = again.pictures.find(p => p.file === 'Hands/c.png');
   assert.equal(c.width, 31); assert.equal(c.height, 33);
   assert.equal(c.id, first.pictures.find(p => p.file === 'Hands/c.png').id, 'the same place keeps the same id');
+});
+
+test('a folder can say for itself whose its pictures are; what the app wrote speaks louder', async () => {
+  put('Casts/' + FOLDER_FILE, JSON.stringify({ rights: 'open', licence: 'CC0', credit: 'A museum', nonsense: 1 }));
+  put('Casts/head.png', grey(20, 20)); put('Casts/Feet/foot.png', grey(20, 20));
+  put('Broken note/' + FOLDER_FILE, '{ not json'); put('Broken note/a.png', grey(20, 20));
+  let found = await scanLibrary(root), by = Object.fromEntries(found.pictures.map(p => [p.file, p]));
+  assert.equal(by['Casts/head.png'].rights, 'open'); assert.equal(by['Casts/Feet/foot.png'].licence, 'CC0', 'it holds for folders inside as well');
+  assert.deepEqual(found.defaults, { Casts: { credit: 'A museum', licence: 'CC0', rights: 'open' } });
+  assert.ok(!found.pictures.some(p => p.file.endsWith(FOLDER_FILE)), 'the note is not a picture');
+  assert.equal(by['Broken note/a.png'].rights, 'unknown');
+  assert.ok(found.problems.some(p => p.file === 'Broken note/' + FOLDER_FILE), 'a note that cannot be read is reported, and passed over');
+
+  await saveDetails(root, 'folder', 'Casts', { rights: 'licensed', credit: 'Someone else' });
+  found = await scanLibrary(root); by = Object.fromEntries(found.pictures.map(p => [p.file, p]));
+  assert.equal(by['Casts/head.png'].rights, 'licensed'); assert.equal(by['Casts/head.png'].credit, 'Someone else');
+  assert.equal(by['Casts/head.png'].licence, 'CC0', 'what the app did not say still comes from the folder’s own note');
+  assert.deepEqual(folderDetails(found.details, found.defaults).Casts, { credit: 'Someone else', licence: 'CC0', rights: 'licensed' });
+  assert.deepEqual(detailsFor('Casts/head.png', { folders: {}, pictures: {} }, found.defaults).rights, 'open');
 });
 
 test('a library folder that does not exist yet is an empty library, not an error', async () => {

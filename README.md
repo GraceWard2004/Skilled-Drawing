@@ -26,6 +26,8 @@ On a Mac or Linux: `npm start` (or `npm run wifi`).
 Open the `library` folder. Make a folder for each kind of subject (`Figure`, `Hands`, `Objects`…) and put pictures
 in them. Then open **Library** in the app and press **Look for new pictures**.
 More in [docs/LIBRARY.md](docs/LIBRARY.md), including what may and may not be shown to other people.
+Your pictures stay on your computer: this project leaves everything in `library` out of GitHub except the
+starter set.
 
 The folder `Basic forms` came with the app: fifteen plain forms under one light, made by the app’s own code, so
 there is something to draw from the first time.

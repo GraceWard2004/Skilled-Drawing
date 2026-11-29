@@ -126,6 +126,11 @@ test('details are written beside the pictures and read back; a folder speaks for
   assert.deepEqual(lib.rights, { own: 3, licensed: 1, open: 0, unknown: 9 });
   assert.equal(lib.sets.find(s => s.id === 'Figure').publishable, 3);
   assert.deepEqual(lib.folderDetails['Figure/Seated'], { credit: 'Me', rights: 'own' });
+  // A folder's own note is the starting point of that form; the app's entry is laid over it.
+  put('Hands/_folder.json', JSON.stringify({ licence: 'CC0', rights: 'open' }));
+  await ask('/api/rescan', { method: 'POST', body: {} });
+  assert.deepEqual((await ask('/api/library')).json.folderDetails.Hands, { licence: 'CC0', rights: 'open' });
+  assert.equal((await ask('/api/pictures?set=Hands')).json.pictures.filter(p => p.rights === 'open').length, 3, 'three of the four hands had nothing of their own');
 
   assert.equal((await ask('/api/details', { method: 'PUT', body: { target: 'picture', id: 'pDoesNotExist1', values: {} } })).status, 404);
   assert.equal((await ask('/api/details', { method: 'PUT', body: { target: 'folder', folder: '../outside', values: { rights: 'own' } } })).status, 404, 'only folders that hold pictures of the library');
@@ -141,4 +146,5 @@ test('new pictures appear after looking again, and what was written about the ot
   assert.deepEqual(lib.sets.map(s => s.id), ['Figure', 'Hands', 'Objects']);
   assert.equal(lib.rights.licensed, 1, 'details survive a rescan');
   assert.equal(app.library.pictures.length, 14);
+  assert.ok(!app.library.pictures.some(p => p.file.endsWith('.json')), 'notes are never listed as pictures');
 });

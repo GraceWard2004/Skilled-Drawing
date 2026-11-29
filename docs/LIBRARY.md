@@ -20,6 +20,9 @@ Good to know:
   picture: what you wrote about it, and the note that you already drew it, do not follow. Sort first, write
   details afterwards.
 - `Basic forms` came with the app. Delete it whenever you like.
+- **Your pictures stay on your computer.** The project on GitHub is public, so it is set up to leave out
+  everything in `library` except the starter set, and what you write about your pictures with it. Nothing you
+  put in this folder is uploaded.
 - The pictures can live somewhere else. Start the app with `LIBRARY_DIR` set to another folder.
 - HEIC photographs straight from an iPhone are not read. Save them as JPEG first.
 
@@ -36,6 +39,8 @@ and **whether it may be shown to other people**:
 | **Not settled yet** | Everything else. This is what a picture is until you say otherwise. |
 
 What you write is kept in `library/details.json`. The app writes that file; you do not need to open it.
+(A folder can also carry a small note of its own, `_folder.json`, saying the same things for everything in it.
+The starter set has one. What you write in the app always counts above it.)
 
 ### Why this is here from the first day
 

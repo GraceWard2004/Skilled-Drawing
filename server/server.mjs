@@ -14,7 +14,7 @@ import { createReadStream, promises as fs, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanLibrary, saveDetails, summarise, detailsFor, RIGHTS, PUBLISHABLE } from './library.mjs';
+import { scanLibrary, saveDetails, summarise, detailsFor, folderDetails, RIGHTS, PUBLISHABLE } from './library.mjs';
 import { pickPictures, LIMITS } from '../web/core/session-core.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -49,7 +49,7 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
   libraryDir = path.resolve(libraryDir); dataDir = path.resolve(dataDir); webDir = path.resolve(webDir);
   const allowedHosts = new Set(['localhost', '127.0.0.1', '[::1]', ...hosts.map(h => h.toLowerCase())]);
   const cacheFile = path.join(dataDir, 'library-cache.json');
-  let library = { pictures: [], byId: new Map(), summary: summarise([]), problems: [], scannedAt: null, details: null }, sizeCache = null, scanning = null;
+  let library = { pictures: [], byId: new Map(), summary: summarise([]), problems: [], scannedAt: null, details: null, defaults: {} }, sizeCache = null, scanning = null;
 
   /** Reads the library folder. Sizes already known are kept between starts, so only new pictures are opened. */
   async function rescan() {
@@ -61,7 +61,7 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
       const found = await scanLibrary(libraryDir, { cache: sizeCache });
       sizeCache = found.cache;
       library = { pictures: found.pictures, byId: new Map(found.pictures.map(p => [p.id, p])), summary: summarise(found.pictures),
-        problems: found.problems, scannedAt: new Date().toISOString(), details: found.details };
+        problems: found.problems, scannedAt: new Date().toISOString(), details: found.details, defaults: found.defaults };
       try { await fs.mkdir(dataDir, { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(Object.fromEntries(sizeCache))); } catch { /* a cache that cannot be written is only slower next time */ }
       log(`Library: ${library.pictures.length} picture${library.pictures.length === 1 ? '' : 's'} in ${library.summary.sets.length} set${library.summary.sets.length === 1 ? '' : 's'}.`);
       return library;
@@ -105,7 +105,7 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
 
     if (route === '/api/library' && method === 'GET') {
       return send(res, 200, { ...library.summary, problems: library.problems.slice(0, 40), problemCount: library.problems.length, scannedAt: library.scannedAt,
-        canEdit: canEdit(req), ...(canEdit(req) ? { folder: libraryDir, folderDetails: library.details?.folders || {} } : {}), rightsKinds: RIGHTS });
+        canEdit: canEdit(req), ...(canEdit(req) ? { folder: libraryDir, folderDetails: library.details ? folderDetails(library.details, library.defaults) : {} } : {}), rightsKinds: RIGHTS });
     }
 
     if (route === '/api/pictures' && method === 'GET') {
@@ -145,7 +145,7 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
         if (!key || !library.pictures.some(p => p.folder === key || p.folder.startsWith(key + '/'))) refuse(404, 'There is no folder of that name with pictures in it.');
       } else refuse(400, 'Say whether this is for a picture or for a folder.');
       const details = await saveDetails(libraryDir, body.target, key, body.values);
-      for (const p of library.pictures) Object.assign(p, detailsFor(p.file, details));
+      for (const p of library.pictures) Object.assign(p, detailsFor(p.file, details, library.defaults));
       library.summary = summarise(library.pictures); library.details = details;
       return send(res, 200, { saved: true, target: body.target, ...(body.target === 'picture' ? { picture: visible(library.byId.get(body.id), req) } : { folder: key }) });
     }

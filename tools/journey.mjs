@@ -29,7 +29,6 @@ async function run(label, viewport, extra) {
   // A library of its own for this run.
   const work = mkdtempSync(path.join(tmpdir(), 'skilled-journey-')), library = path.join(work, 'library');
   cpSync(path.join(ROOT, 'library', 'Basic forms'), path.join(library, 'Basic forms'), { recursive: true });
-  cpSync(path.join(ROOT, 'library', 'details.json'), path.join(library, 'details.json'));
   mkdirSync(path.join(library, 'Second set'));
   [[200, 60, 50], [50, 90, 190], [230, 190, 60], [70, 150, 90]].forEach((colour, i) =>
     writeFileSync(path.join(library, 'Second set', `plain ${i + 1}.png`), picture(240, 300, (x, y) => (Math.hypot(x - 120, y - 150) < 80 ? colour : [225, 222, 216]))));
@@ -201,7 +200,10 @@ async function run(label, viewport, extra) {
     const badges = await page.locator('.badge').allInnerTexts();
     check(`${label}: library: details for a whole set hold for every picture that has none of its own`, badges.filter(b => b === 'Open licence or public domain').length === 3 && badges[0] === 'My own picture' && /Every picture here is settled/.test(await text('.card.rights')), badges.join(' | '));
     const stored = JSON.parse(readFileSync(path.join(library, 'details.json'), 'utf8'));
-    check(`${label}: library: it is all in details.json beside the pictures`, stored.pictures['Second set/plain 1.png']?.credit === 'Tester' && stored.folders['Second set']?.licence === 'CC0' && stored.folders['Basic forms']?.rights === 'own', JSON.stringify(stored.folders));
+    check(`${label}: library: it is all in details.json beside the pictures`, stored.pictures['Second set/plain 1.png']?.credit === 'Tester' && stored.folders['Second set']?.licence === 'CC0', JSON.stringify(stored));
+    await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.tile'); await press('[data-folder]'); await page.waitForSelector('#details');
+    check(`${label}: library: the starter set says for itself whose it is`, await page.inputValue('#details [name=rights]') === 'own' && /own code/.test(await page.inputValue('#details [name=source]')) && !stored.folders['Basic forms']);
+    await page.keyboard.press('Escape');
     check(`${label}: library: no sideways scroll`, await sideways() <= 1);
     await shot('9-library');
 

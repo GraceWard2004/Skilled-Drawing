@@ -1,3 +1,9 @@
+# YOUR OWN PICTURES STAY ON YOUR COMPUTER. Only the starter set and the guide are part of the repository;
+# everything else in the library folder, and what you write about it (details.json), is never uploaded.
+/library/*
+!/library/Basic forms/
+!/library/How to add pictures.txt
+
 # What the app writes while it runs (caches, never your pictures)
 /data/
 

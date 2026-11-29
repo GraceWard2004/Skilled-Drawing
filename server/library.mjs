@@ -5,6 +5,7 @@
 //       Standing/a.jpg        folders inside a set become TAGS of the pictures in them
 //       Seated/b.jpg
 //     Hands/c.png
+//     Hands/_folder.json      optional: the same details for everything in this folder, written by hand
 //     details.json            where each picture came from and whether it may be published (written by the app)
 //
 // Nothing is copied or changed: the app only reads the pictures. Names beginning with "." or "_" are passed over.
@@ -29,6 +30,8 @@ export const RIGHTS = ['own', 'licensed', 'open', 'unknown'];
 export const PUBLISHABLE = new Set(['own', 'licensed', 'open']);
 
 export const DETAILS_FILE = 'details.json';
+/** A folder may say for itself where its pictures came from (the starter set does). What the app writes in details.json speaks louder. */
+export const FOLDER_FILE = '_folder.json';
 export const UNSORTED = 'Unsorted';
 const FIELDS = { source: 500, credit: 200, licence: 200, notes: 1000 };
 const MAX_DEPTH = 8;
@@ -53,11 +56,15 @@ export function placeOf(relativePath) {
  * @returns {Promise<{pictures:object[], problems:{file:string,why:string}[], cache:Map<string,object>}>}
  */
 export async function scanLibrary(root, { cache = new Map() } = {}) {
-  const files = [], problems = [];
-  await walk(root, [], files, problems);
+  const files = [], problems = [], notes = [];
+  await walk(root, [], files, problems, notes);
   files.sort((a, b) => natural(a.rel, b.rel));
 
-  const details = await loadDetails(root), fresh = new Map(), pictures = [];
+  const details = await loadDetails(root), fresh = new Map(), pictures = [], defaults = {};
+  for (const note of notes) {
+    try { const said = clean(JSON.parse(await fs.readFile(note.full, 'utf8'))); if (Object.keys(said).length) defaults[note.folder] = said; }
+    catch { problems.push({ file: note.folder + '/' + FOLDER_FILE, why: 'this note could not be read, so it was passed over' }); }
+  }
   // A handful at a time: quick on a large library without opening thousands of files at once.
   let next = 0;
   const worker = async () => {
@@ -72,24 +79,25 @@ export async function scanLibrary(root, { cache = new Map() } = {}) {
         const entry = { width: size.width, height: size.height, bytes: stat.size, modified: Math.round(stat.mtimeMs) };
         fresh.set(rel, entry);
         pictures[i] = { id: pictureId(rel), file: rel, ...placeOf(rel), name: path.posix.basename(rel).replace(/\.[^.]+$/, ''),
-          type: PICTURE_TYPES.get(path.posix.extname(rel).toLowerCase()), ...entry, ...detailsFor(rel, details) };
+          type: PICTURE_TYPES.get(path.posix.extname(rel).toLowerCase()), ...entry, ...detailsFor(rel, details, defaults) };
       } catch (e) { problems.push({ file: rel, why: e.code === 'EACCES' || e.code === 'EPERM' ? 'the file cannot be opened' : 'the file could not be read' }); }
     }
   };
   await Promise.all(Array.from({ length: 12 }, worker));
-  return { pictures: pictures.filter(Boolean), problems: problems.sort((a, b) => natural(a.file, b.file)), cache: fresh, details };
+  return { pictures: pictures.filter(Boolean), problems: problems.sort((a, b) => natural(a.file, b.file)), cache: fresh, details, defaults };
 }
 
-async function walk(dir, parts, out, problems) {
+async function walk(dir, parts, out, problems, notes) {
   if (parts.length > MAX_DEPTH) return;
   let entries;
   try { entries = await fs.readdir(dir, { withFileTypes: true }); }
   catch (e) { if (parts.length) problems.push({ file: parts.join('/'), why: 'the folder could not be opened' }); return; }
   for (const entry of entries) {
     const name = entry.name;
+    if (name === FOLDER_FILE && entry.isFile() && parts.length) { notes.push({ folder: parts.join('/'), full: path.join(dir, name) }); continue; }
     if (name.startsWith('.') || name.startsWith('_')) continue;
     const rel = [...parts, name];
-    if (entry.isDirectory()) await walk(path.join(dir, name), rel, out, problems);
+    if (entry.isDirectory()) await walk(path.join(dir, name), rel, out, problems, notes);
     else if (entry.isFile() && PICTURE_TYPES.has(path.extname(name).toLowerCase())) out.push({ rel: rel.join('/'), full: path.join(dir, name) });
   }
 }
@@ -138,12 +146,22 @@ export async function loadDetails(root) {
   } catch { return emptyDetails(); }
 }
 
-/** What is known about one picture: what its folders say (outermost first), then what was written for the picture itself. */
-export function detailsFor(relativePath, details) {
+/**
+ * What is known about one picture: what its folders say (outermost first; for each folder its own _folder.json, then
+ * what the app wrote for that folder), then what was written for the picture itself.
+ */
+export function detailsFor(relativePath, details, defaults = {}) {
   const out = { source: '', credit: '', licence: '', notes: '', rights: 'unknown' };
   const folders = relativePath.split('/').slice(0, -1);
-  for (let depth = 1; depth <= folders.length; depth++) Object.assign(out, details.folders[folders.slice(0, depth).join('/')] || {});
+  for (let depth = 1; depth <= folders.length; depth++) { const key = folders.slice(0, depth).join('/'); Object.assign(out, defaults[key] || {}, details.folders[key] || {}); }
   return Object.assign(out, details.pictures[relativePath] || {});
+}
+
+/** What each folder says about its pictures, with the app's own entries laid over the folders' own notes. */
+export function folderDetails(details, defaults = {}) {
+  const out = {};
+  for (const key of new Set([...Object.keys(defaults), ...Object.keys(details.folders)])) out[key] = { ...(defaults[key] || {}), ...(details.folders[key] || {}) };
+  return out;
 }
 
 /**

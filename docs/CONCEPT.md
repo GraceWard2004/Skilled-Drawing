@@ -6,7 +6,7 @@
 against the clock, and by studying what they see.**
 
 It is its own app. It grew out of the Studio and Practice parts of The Artist's Archive, and it is not that app:
-no museums, no catalogue, no history. Its pictures are a library the owner builds and organises herself, of
+no museums, no catalogue, no history. Its pictures are a library the owner builds and organises by hand, of
 figures and objects chosen because they are good to draw from.
 
 ## The loop
