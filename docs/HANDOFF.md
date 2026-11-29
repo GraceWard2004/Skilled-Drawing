@@ -64,7 +64,7 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   the end sheet, every study tool, the library with details saved for a picture and for a folder, the about
   page. It also fails on any script error, failed request or refusal.
 - **On Windows:** the unit tests run on GitHub's Windows machine as well as its Linux one at every upload of
-  code. The first upload passed on both (43 of 43 at that commit). Nothing else has been tried on Windows.
+  code. Both uploads so far passed on both (44 of 44 at the latest). Nothing else has been tried on Windows.
 
 **Not checked anywhere:**
 
