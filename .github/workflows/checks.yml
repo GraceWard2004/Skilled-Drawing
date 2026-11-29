@@ -1,0 +1,31 @@
+# Automatic checks, run by GitHub at every upload of code to "main" (and by hand: Actions -> Checks -> Run workflow).
+# They run the unit tests on Linux and on Windows. Nothing is installed: the app has no libraries.
+# (Uploads that change only documents or pictures do not start them.)
+name: Checks
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', 'library/**']
+  workflow_dispatch:
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: Tests on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      # Files are stored byte for byte (.gitattributes); this keeps Windows from changing line endings on the way in.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
