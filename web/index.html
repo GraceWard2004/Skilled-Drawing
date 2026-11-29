@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Skilled Drawing</title>
+<meta name="description" content="Timed drawing practice from your own reference pictures, with study tools for values, lines and colour.">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/app.css">
+<link rel="stylesheet" href="/styles/session.css">
+<link rel="stylesheet" href="/styles/study.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top" id="top">
+ <a class="brand" href="#/">Skilled Drawing</a>
+ <nav aria-label="Main">
+  <a href="#/" data-nav="draw">Draw</a>
+  <a href="#/library" data-nav="library">Library</a>
+  <a href="#/about" data-nav="about">About</a>
+ </nav>
+</header>
+<main id="main" tabindex="-1"><p class="loading">Opening…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<svg class="filters" id="filters" aria-hidden="true" focusable="false" width="0" height="0"></svg>
+<noscript><p class="noscript">Skilled Drawing needs JavaScript switched on in this browser.</p></noscript>
+</body>
+</html>

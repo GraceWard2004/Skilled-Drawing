@@ -1,0 +1,221 @@
+// Walks through the whole app in a real browser, as a person would, at a desktop and a phone size.
+//
+//   node tools/journey.mjs [folder for pictures and logs]        E2E_BROWSER=chromium (default) | webkit | firefox
+//
+// It needs the "playwright" package and its browser, which the app itself does not use:
+//   npm install --no-save playwright   and   npx playwright install chromium
+//
+// The app is started here on a spare port with a COPY of the starter pictures and four plain test pictures, so the
+// real library and its details file are never touched.
+import { createRequire } from 'node:module';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createApp, ROOT } from '../server/server.mjs';
+import { picture } from './png.mjs';
+
+let playwright;
+try { playwright = createRequire(import.meta.url)('playwright'); }
+catch { console.log('This check needs the "playwright" package:  npm install --no-save playwright  and  npx playwright install chromium'); process.exit(2); }
+const engine = process.env.E2E_BROWSER || 'chromium';
+const out = path.resolve(process.argv[2] || path.join(ROOT, 'var', 'journey'));
+mkdirSync(out, { recursive: true });
+
+let passed = 0, failed = 0;
+const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !detail ? '' : '  — ' + String(detail).slice(0, 400)}`); };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function run(label, viewport, extra) {
+  // A library of its own for this run.
+  const work = mkdtempSync(path.join(tmpdir(), 'skilled-journey-')), library = path.join(work, 'library');
+  cpSync(path.join(ROOT, 'library', 'Basic forms'), path.join(library, 'Basic forms'), { recursive: true });
+  cpSync(path.join(ROOT, 'library', 'details.json'), path.join(library, 'details.json'));
+  mkdirSync(path.join(library, 'Second set'));
+  [[200, 60, 50], [50, 90, 190], [230, 190, 60], [70, 150, 90]].forEach((colour, i) =>
+    writeFileSync(path.join(library, 'Second set', `plain ${i + 1}.png`), picture(240, 300, (x, y) => (Math.hypot(x - 120, y - 150) < 80 ? colour : [225, 222, 216]))));
+  const app = createApp({ libraryDir: library, dataDir: path.join(work, 'data') }), port = await app.listen(0), base = `http://127.0.0.1:${port}`;
+
+  const browser = await playwright[engine].launch(), context = await browser.newContext({ viewport, ...extra }), page = await context.newPage(), troubles = [];
+  page.on('pageerror', e => troubles.push('script error: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') troubles.push('console: ' + m.text()); });
+  page.on('requestfailed', r => troubles.push(`request failed: ${r.url().replace(base, '')} ${r.failure()?.errorText || ''}`));
+  page.on('response', r => { if (r.status() >= 400) troubles.push(`answer ${r.status()}: ${r.url().replace(base, '')}`); });
+  const shot = name => page.screenshot({ path: path.join(out, `${label}-${name}.png`) });
+  const text = selector => page.locator(selector).first().innerText();
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const touch = !!extra.hasTouch, press = selector => (touch ? page.tap(selector) : page.click(selector));
+
+  try {
+    /* ---------- the start page ---------- */
+    await page.goto(base + '/'); await page.waitForSelector('.set');
+    check(`${label}: start: both sets are offered, with the six rhythms`, await page.locator('.set').count() === 2 && await page.locator('.rhythm').count() === 6);
+    await page.waitForFunction(() => /19 pictures/.test(document.querySelector('#match')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: start: nothing chosen means everything`, /Nothing chosen means everything: 19 pictures/.test(await text('#match')), await text('#match'));
+    await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.chip');
+    check(`${label}: start: one set chosen offers its tags`, await page.locator('.chip').count() === 3);
+    await press('.chip[data-tag="Single forms"]');
+    await page.waitForFunction(() => /^7 pictures/.test(document.querySelector('#match')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: start: a tag narrows the choice`, /^7 pictures to draw from/.test(await text('#match')), await text('#match'));
+    await page.fill('[name=seconds]', '10'); await page.fill('[name=count]', '3');
+    check(`${label}: start: a rhythm of my own is summed up`, /3 pictures, 30 s in all/.test(await text('#sum')) && await page.locator('input[name=rhythm][value=custom]').isChecked(), await text('#sum'));
+    check(`${label}: start: no sideways scroll`, await sideways() <= 1);
+    await shot('1-start');
+
+    /* ---------- the session ---------- */
+    await press('#go'); await page.waitForSelector('.frame:not([hidden])', { timeout: 20000 });
+    const loaded = () => page.evaluate(() => { const i = document.querySelector('.frame img'); return i.complete && i.naturalWidth > 0; });
+    await page.waitForFunction(() => { const i = document.querySelector('.frame img'); return i.complete && i.naturalWidth > 0; }, null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: session: the first picture shows, numbered, with its clock`, await loaded() && await text('.stage-count') === '1 of 3' && /^0:(10|09|08)$/.test(await text('.stage-time')), `${await text('.stage-count')} ${await text('.stage-time')}`);
+    check(`${label}: session: the header is out of the way`, !(await page.locator('.top').isVisible()));
+    const awake = async () => { if (await page.evaluate(() => document.querySelector('.stage').classList.contains('idle'))) { if (touch) await page.tap('.frame'); else await page.mouse.move(300, 300 + Math.random() * 20); await wait(250); } };
+
+    await page.keyboard.press(' '); await wait(300); const held = await text('.stage-time'); await wait(1400);
+    check(`${label}: session: space pauses and the clock holds`, await text('.stage-time') === held && await page.locator('.stage-paused').isVisible() && await page.getAttribute('[data-act=pause]', 'aria-pressed') === 'true');
+    await page.keyboard.press(' '); await wait(1500);
+    check(`${label}: session: space again and it runs on`, await text('.stage-time') !== held);
+
+    await page.keyboard.press('f'); await page.keyboard.press('g'); await page.keyboard.press('b');
+    const looks = await page.evaluate(() => { const f = document.querySelector('.frame'), s = getComputedStyle(f.querySelector('img')); return { flip: f.classList.contains('is-flip'), filter: s.filter, turned: getComputedStyle(f).transform }; });
+    check(`${label}: session: F, G and B flip, grey and blur the picture`, looks.flip && /grayscale\(1\)/.test(looks.filter) && /blur\(/.test(looks.filter) && looks.turned.startsWith('matrix(-1'), JSON.stringify(looks));
+    await page.keyboard.press('b'); await page.keyboard.press('g'); await page.keyboard.press('f');
+    await page.keyboard.press('v');
+    const values = await page.evaluate(() => ({ data: document.querySelector('.frame').dataset.values, filter: getComputedStyle(document.querySelector('.frame img')).filter, label: document.querySelector('[data-act=values]').textContent }));
+    check(`${label}: session: V shows the picture in two flat values`, values.data === '2' && /url\(/.test(values.filter) && values.label === '2 values', JSON.stringify(values));
+    await page.keyboard.press('v'); await page.keyboard.press('v'); await page.keyboard.press('v');
+    check(`${label}: session: …and comes round to the plain picture`, await page.evaluate(() => document.querySelector('.frame').dataset.values === '0'));
+    await page.keyboard.press('d'); await page.keyboard.press('d');
+    check(`${label}: session: D lays a grid over the picture`, await page.locator('.frame-grid line.over').count() === 4 && (await text('[data-act=grid]')) === 'Thirds');
+    await shot('2-session-grid');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('d');
+    check(`${label}: session: …and takes it off again`, await page.locator('.frame-grid line').count() === 0);
+
+    await page.keyboard.press('ArrowRight'); await page.waitForFunction(() => document.querySelector('.stage-count').textContent === '2 of 3', null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: session: the right arrow goes to the next picture`, await text('.stage-count') === '2 of 3');
+    await page.keyboard.press('ArrowLeft'); await page.waitForFunction(() => document.querySelector('.stage-count').textContent === '1 of 3', null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: session: the left arrow goes back`, await text('.stage-count') === '1 of 3');
+
+    if (touch) {
+      await awake(); await page.tap('.frame'); await wait(300);
+      check(`${label}: session: a tap on the picture hides the controls`, await page.evaluate(() => document.querySelector('.stage').classList.contains('idle')));
+      await page.tap('.frame'); await wait(300);
+      check(`${label}: session: a tap brings them back`, await page.evaluate(() => !document.querySelector('.stage').classList.contains('idle')));
+      check(`${label}: session: on a phone the drawing tools wait behind “More”`, !(await page.locator('[data-act=flip]').isVisible()));
+      await page.tap('[data-act=more]'); await wait(200);
+      const bar = await page.evaluate(() => { const b = document.querySelector('.stage-bar').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1; });
+      check(`${label}: session: “More” shows them, and everything fits in the width`, await page.locator('[data-act=flip]').isVisible() && await page.locator('[data-act=study]').isVisible() && bar);
+      await shot('3-session-more'); await page.tap('[data-act=more]');
+    } else {
+      await page.mouse.move(400, 400); await wait(3900);
+      check(`${label}: session: the controls fade while you draw`, await page.evaluate(() => document.querySelector('.stage').classList.contains('idle') && getComputedStyle(document.querySelector('.stage-bar')).opacity === '0'));
+      await page.mouse.move(420, 410); await wait(500);
+      check(`${label}: session: …and come back when the mouse moves`, await page.evaluate(() => !document.querySelector('.stage').classList.contains('idle')));
+      check(`${label}: session: every control is large enough to hit`, await page.evaluate(() => [...document.querySelectorAll('.stage-bar button')].filter(b => b.offsetParent).every(b => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })));
+    }
+
+    const before = await text('.stage-count');
+    const moved = await page.waitForFunction(was => document.querySelector('.stage-count')?.textContent !== was, before, { timeout: 16000 }).then(() => true, () => false);
+    check(`${label}: session: a picture whose time runs out gives way to the next`, moved && await text('.stage-count') === '2 of 3', await text('.stage-count'));
+
+    await awake(); if (!(await page.locator('[data-act=study]').isVisible())) await press('[data-act=more]');
+    await press('[data-act=study]'); await page.waitForSelector('.study-frame:not([hidden])', { timeout: 20000 });
+    check(`${label}: study: opened from the session, with the way back`, /Back to the session/.test(await text('.study-top a')));
+    await wait(1600);
+    await press('.study-top a'); await page.waitForSelector('.frame:not([hidden])', { timeout: 20000 });
+    const back = await page.evaluate(() => ({ count: document.querySelector('.stage-count').textContent, time: document.querySelector('.stage-time').textContent }));
+    check(`${label}: session: it carries on where it stopped (the clock did not run while studying)`, back.count === '2 of 3' && /^0:(10|09|08|07)$/.test(back.time), JSON.stringify(back));
+    await wait(1600); // a moment of drawing: a picture seen for under a second is not counted as drawn
+    await page.keyboard.press('Escape'); await page.waitForSelector('.sheet', { timeout: 10000 });
+
+    /* ---------- the sheet ---------- */
+    const sheet = await page.evaluate(() => ({ items: document.querySelectorAll('.sheet-item').length, lead: document.querySelector('.lead').textContent, carry: !!document.querySelector('#carry-on'), again: !!document.querySelector('#again') }));
+    check(`${label}: sheet: what was drawn, for how long, and the ways on`, sheet.items === 2 && /2 pictures, \d+ s of drawing/.test(sheet.lead) && sheet.carry && sheet.again, JSON.stringify(sheet));
+    check(`${label}: sheet: the practice log has it`, /Drawn today/.test(sheet.lead), sheet.lead);
+    check(`${label}: sheet: no sideways scroll`, await sideways() <= 1);
+    await shot('4-sheet');
+    await press('#again'); await page.waitForSelector('.frame:not([hidden])', { timeout: 20000 });
+    check(`${label}: sheet: “Draw these again” starts a session of those pictures`, await text('.stage-count') === '1 of 2');
+    await wait(1600);
+    await page.keyboard.press('Escape'); await page.waitForSelector('.sheet', { timeout: 10000 });
+
+    /* ---------- the study tools ---------- */
+    await press('.sheet-item a.text-link'); await page.waitForSelector('.study-frame:not([hidden])', { timeout: 20000 });
+    const greys = () => page.evaluate(() => { const c = document.querySelector('.raster'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set(); let clear = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] === 255) seen.add(d[i]); else clear++; } return { tones: [...seen].sort((a, b) => a - b), clear }; });
+    const settle = () => page.waitForFunction(() => { const s = document.querySelector('.study-status')?.textContent || ''; return s && s !== 'Working…'; }, null, { timeout: 15000 }).catch(() => {});
+    await press('#tab-values'); await settle();
+    await press('label:has(input[name=groups][value="3"])'); await wait(200); await settle();
+    const three = await greys(), shares = await page.locator('#shares li').allInnerTexts();
+    check(`${label}: values: the picture is gathered into at most three flat tones, and their shares are told`, three.tones.length >= 2 && three.tones.length <= 3 && three.clear === 0 && shares.length === three.tones.length && shares.every(s => /\d+%/.test(s)), JSON.stringify({ three, shares }));
+    await shot('5-values');
+    await press('label:has(input[name=groups][value="2"])'); await wait(200); await settle();
+    const two = await greys();
+    check(`${label}: values: two values are two tones`, two.tones.length === 2, JSON.stringify(two.tones));
+    await press('label:has(input[name=tones][value="spread"])'); await wait(200); await settle();
+    const spread = await greys();
+    check(`${label}: values: “dark to light” pushes the same shapes apart`, spread.tones.length === 2 && spread.tones[1] - spread.tones[0] > two.tones[1] - two.tones[0], JSON.stringify({ two: two.tones, spread: spread.tones }));
+    await page.check('[data-set=outlines]'); await wait(200); await settle();
+    check(`${label}: values: the shapes can be outlined`, await page.locator('.lines path.shape').count() === 1);
+    await page.dispatchEvent('#peek', 'pointerdown');
+    const peeking = await page.evaluate(() => document.querySelector('.study').classList.contains('peeking') && getComputedStyle(document.querySelector('.raster')).display === 'none');
+    await page.dispatchEvent('body', 'pointerup');
+    check(`${label}: values: holding the button shows the picture underneath, letting go brings the study back`, peeking && await page.evaluate(() => !document.querySelector('.study').classList.contains('peeking')));
+
+    await press('#tab-lines'); await settle();
+    const lines = await page.evaluate(() => ({ paths: document.querySelectorAll('.lines path.line').length, length: document.querySelector('.lines path.line')?.getAttribute('d').length || 0, hidden: getComputedStyle(document.querySelector('.base')).visibility, status: document.querySelector('.study-status').textContent }));
+    check(`${label}: lines: the edges are drawn on paper, and counted`, lines.paths === 1 && lines.length > 200 && lines.hidden === 'hidden' && /^\d+ lines?/.test(lines.status), JSON.stringify(lines));
+    await shot('6-lines');
+    await press('label:has(input[name=under][value="picture"])'); await wait(200); await settle();
+    check(`${label}: lines: …or over the picture, faded`, await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.base')); return s.visibility === 'visible' && Number(s.opacity) < 0.5; }));
+
+    await press('#tab-colour'); await page.waitForSelector('.swatch');
+    check(`${label}: colour: the picture’s main colours are offered`, await page.locator('.swatch').count() >= 3);
+    await press('.swatch >> nth=0'); await page.waitForSelector('#picked .recipe li');
+    const picked = await page.evaluate(() => ({ paints: [...document.querySelectorAll('#picked .recipe li')].map(l => l.textContent), text: document.querySelector('#picked').textContent }));
+    check(`${label}: colour: a colour comes with its value and a way to mix it, said to be a rough model`, picked.paints.length >= 1 && picked.paints.every(p => /^(a touch of|\d+ parts?) /.test(p)) && /Value \d+ of 10/.test(picked.text) && /not a measured match/.test(picked.text), JSON.stringify(picked.paints));
+    const box = await page.locator('.study-frame').boundingBox();
+    if (touch) await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height * 0.55); else await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.55);
+    await wait(300);
+    check(`${label}: colour: a tap in the picture picks the colour at that place`, await page.locator('.marker').isVisible() && await page.locator('#picked .recipe li').count() >= 1);
+    await shot('7-colour');
+
+    await press('#tab-picture');
+    await page.check('[data-set=flip]'); await page.selectOption('[data-set=grid]', 'thirds'); await wait(300);
+    check(`${label}: picture: flipped, with a grid`, await page.evaluate(() => document.querySelector('.study-frame').classList.contains('is-flip') && document.querySelectorAll('.study-frame .grid line.over').length === 4));
+    await page.uncheck('[data-set=flip]'); await page.selectOption('[data-set=grid]', 'off');
+    check(`${label}: study: no sideways scroll`, await sideways() <= 1);
+
+    /* ---------- the library ---------- */
+    await page.goto(base + '/#/library'); await page.waitForSelector('.set');
+    check(`${label}: library: it says what it holds and how much of it is settled`, /19 pictures in 2 sets/.test(await text('.lead')) && /4 pictures are not settled yet/.test(await text('.card.rights')), await text('.card.rights'));
+    await press('.set[data-set="Second set"]'); await page.waitForSelector('.tile');
+    check(`${label}: library: a set shows its pictures, each marked`, await page.locator('.tile').count() === 4 && (await page.locator('.badge').allInnerTexts()).every(t => t === 'Not settled yet'));
+    await press('.tile >> nth=0'); await page.waitForSelector('#details');
+    await page.fill('#details [name=credit]', 'Tester'); await page.selectOption('#details [name=rights]', 'own');
+    await shot('8-details');
+    await press('#details button[value=save]'); await page.waitForFunction(() => !document.querySelector('#dialog').open, null, { timeout: 10000 });
+    await page.waitForSelector('.tile');
+    check(`${label}: library: details written for one picture are kept and shown`, (await page.locator('.badge').first().innerText()) === 'My own picture' && /3 pictures are not settled yet/.test(await text('.card.rights')), await text('.card.rights'));
+    await press('[data-folder]'); await page.waitForSelector('#details');
+    await page.selectOption('#details [name=rights]', 'open'); await page.fill('#details [name=licence]', 'CC0');
+    await press('#details button[value=save]'); await page.waitForFunction(() => !document.querySelector('#dialog').open, null, { timeout: 10000 });
+    await page.waitForSelector('.tile');
+    const badges = await page.locator('.badge').allInnerTexts();
+    check(`${label}: library: details for a whole set hold for every picture that has none of its own`, badges.filter(b => b === 'Open licence or public domain').length === 3 && badges[0] === 'My own picture' && /Every picture here is settled/.test(await text('.card.rights')), badges.join(' | '));
+    const stored = JSON.parse(readFileSync(path.join(library, 'details.json'), 'utf8'));
+    check(`${label}: library: it is all in details.json beside the pictures`, stored.pictures['Second set/plain 1.png']?.credit === 'Tester' && stored.folders['Second set']?.licence === 'CC0' && stored.folders['Basic forms']?.rights === 'own', JSON.stringify(stored.folders));
+    check(`${label}: library: no sideways scroll`, await sideways() <= 1);
+    await shot('9-library');
+
+    /* ---------- about, and the start page again ---------- */
+    await page.goto(base + '/#/about'); await page.waitForSelector('.about');
+    check(`${label}: about: the keys, the nine paints and what is kept`, await page.locator('.keys dt').count() === 11 && /Titanium white/.test(await text('.about')) && /Nothing is sent anywhere/.test(await text('.about')) && /2 sessions/.test(await text('.about')), '');
+    await page.goto(base + '/#/'); await page.waitForSelector('.set');
+    check(`${label}: start: the log line is there on coming back, and the last choices are kept`, /Drawn today/.test(await text('.lead')) && await page.getAttribute('.set[data-set="Basic forms"]', 'aria-pressed') === 'true' && await page.inputValue('[name=seconds]') === '10');
+    check(`${label}: nothing went wrong on the way: no script errors, failed requests or refusals`, troubles.length === 0, troubles.slice(0, 6).join(' | '));
+  } catch (error) { check(`${label}: the journey ran to its end`, false, error.stack || error.message); await shot('failed').catch(() => {}); }
+  finally { await browser.close(); await app.close(); rmSync(work, { recursive: true, force: true, maxRetries: 5 }); }
+}
+
+await run('desktop', { width: 1440, height: 900 }, {});
+await run('phone', { width: 390, height: 844 }, { hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+console.log(`\n${passed} passed, ${failed} failed (${engine}). Pictures: ${out}`);
+process.exit(failed ? 1 : 0);

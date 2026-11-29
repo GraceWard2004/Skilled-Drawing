@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Skilled Drawing">
+ <!-- A stand-in mark (a shaded sphere on a ground line) until the app has a logo of its own. -->
+ <rect width="64" height="64" rx="14" fill="#1d2433"/>
+ <circle cx="30" cy="29" r="15" fill="#e9e7e1"/>
+ <path d="M30 14a15 15 0 0 1 0 30a21 21 0 0 0 0-30z" fill="#8f96a6"/>
+ <ellipse cx="38" cy="47" rx="15" ry="3.2" fill="#0d111a"/>
+ <path d="M10 50h44" stroke="#5b6478" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,13 @@
+# What the app writes while it runs (caches, never your pictures)
+/data/
+
+# Libraries, if any are added later
+node_modules/
+
+# Pictures and logs made by the checks
+/var/
+
+# The computer's own files
+.DS_Store
+Thumbs.db
+desktop.ini

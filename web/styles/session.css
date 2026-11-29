@@ -1,0 +1,56 @@
+/* The drawing session: the picture as large as the screen allows, the clock above it, the controls over its
+   foot. The controls fade while you draw. */
+
+.stage { --ground: #808080; --ink: #f4f4f4; --dim: rgb(255 255 255 / 70%);
+  position: relative; height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); background: var(--ground); color: var(--ink); outline: none; overflow: hidden; }
+.stage[data-ground=white] { --ground: #f6f6f3; --ink: #1b1c1e; --dim: rgb(0 0 0 / 62%); }
+.stage[data-ground=black] { --ground: #101011; }
+.stage.idle { cursor: none; }
+
+.stage-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap-4); padding: max(var(--gap-2), env(safe-area-inset-top)) max(var(--gap-4), env(safe-area-inset-right)) var(--gap-1) max(var(--gap-4), env(safe-area-inset-left)); }
+.stage-count { color: var(--dim); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.stage-clock { display: inline-flex; align-items: baseline; gap: var(--gap-3); }
+.stage-time { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.2rem); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.stage-paused { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+.stage-progress { height: 3px; background: rgb(127 127 127 / 35%); }
+.stage-progress i { display: block; height: 100%; width: 100%; background: var(--ink); opacity: 0.75; transform-origin: left; transform: scaleX(var(--done, 0)); transition: transform 0.2s linear; }
+
+/* The frame takes the picture's own proportions and the largest size that fits (measured against this box). */
+.stage-ground { container-type: size; display: grid; place-items: center; min-height: 0; padding: var(--gap-3) var(--gap-3) calc(var(--gap-3) + 64px); }
+.frame { position: relative; width: min(100cqw, calc(100cqh * var(--ar, 1))); aspect-ratio: var(--ar, 1); overflow: hidden; box-shadow: 0 0 0 1px rgb(0 0 0 / 12%); background: #fff; }
+.frame img { width: 100%; height: 100%; -webkit-user-drag: none; user-select: none; --blur: blur(0); --grey: grayscale(0); filter: var(--blur) var(--grey); }
+.frame.is-flip { transform: scaleX(-1); }
+.frame.is-grey img { --grey: grayscale(1); }
+.frame.is-squint img { --blur: blur(max(3px, 1.1cqmin)); }
+/* Values: the flat-tone filters are built in app.js; a value view is grey by its nature. */
+.frame[data-values="2"] img { filter: var(--blur) url(#values-2); }
+.frame[data-values="3"] img { filter: var(--blur) url(#values-3); }
+.frame[data-values="5"] img { filter: var(--blur) url(#values-5); }
+.frame-grid, .study-frame .grid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.frame-grid line, .study-frame .grid line { vector-effect: non-scaling-stroke; }
+line.under { stroke: rgb(0 0 0 / 55%); stroke-width: 2.4; }
+line.over { stroke: rgb(255 255 255 / 85%); stroke-width: 1; }
+.stage-wait { color: var(--dim); }
+.stage-caption { position: absolute; left: 50%; bottom: calc(var(--bar-space, 78px) + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; max-width: calc(100% - 2 * var(--gap-4)); padding: var(--gap-1) var(--gap-3); border-radius: 999px; background: rgb(0 0 0 / 70%); color: #fff; font-size: 0.9rem; text-align: center; }
+
+.stage-bar { position: absolute; left: 50%; bottom: max(var(--gap-3), env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: var(--gap-2); justify-items: center; width: max-content; max-width: calc(100% - 2 * var(--gap-2)); transition: opacity 0.35s, transform 0.35s; }
+.bar-row, .bar-extra { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--gap-1); padding: var(--gap-1); border-radius: 16px; background: rgb(18 18 20 / 88%); box-shadow: 0 4px 18px rgb(0 0 0 / 30%); }
+.bar-main, .bar-tools, .bar-end { display: flex; align-items: center; gap: var(--gap-1); }
+.bar-tools { padding: 0 var(--gap-2); margin: 0 var(--gap-1); border-inline: 1px solid rgb(255 255 255 / 16%); }
+.stage-bar button { min-width: 44px; min-height: 44px; padding: 0 var(--gap-3); border: 0; border-radius: 12px; background: transparent; color: #f2f2f2; font-weight: 600; font-size: 0.92rem; white-space: nowrap; cursor: pointer; }
+@media (hover: hover) { .stage-bar button:hover { background: rgb(255 255 255 / 12%); } }
+.stage-bar button[aria-pressed=true], .stage-bar button[aria-expanded=true] { background: #f2f2f2; color: #141416; }
+.stage-bar button.strong { background: rgb(255 255 255 / 16%); }
+.stage-bar button:focus-visible { outline-color: #fff; }
+.stage.idle .stage-bar { opacity: 0; transform: translate(-50%, 16px); pointer-events: none; }
+.stage.idle .stage-count { opacity: 0.4; }
+
+@media (max-width: 760px) {
+  /* A phone shows the few controls a hand needs while drawing; "More" opens the rest above them. */
+  .stage:not(.more-open) .bar-tools { display: none; }
+  .bar-row { width: 100%; }
+  .bar-tools { order: -1; flex-basis: 100%; flex-wrap: wrap; justify-content: center; border: 0; margin: 0; padding: 0 0 var(--gap-1); border-bottom: 1px solid rgb(255 255 255 / 16%); }
+  .bar-main { margin-right: auto; }
+  .stage-bar { width: calc(100% - 2 * var(--gap-2)); }
+  .stage-ground { padding-inline: var(--gap-2); }
+}
