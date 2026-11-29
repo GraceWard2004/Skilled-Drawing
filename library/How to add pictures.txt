@@ -1,0 +1,33 @@
+HOW TO ADD PICTURES
+
+This folder is the library. Skilled Drawing reads the pictures in it and never changes them.
+
+1. Make a folder here for each kind of subject. Each of these folders is a SET, and sets are what
+   you choose from when you start drawing. For example:
+
+       Figure
+       Hands
+       Faces
+       Objects
+
+2. Put pictures in them. JPEG, PNG, WebP and GIF files are read.
+
+3. If you like, make folders inside a set. Their names become TAGS, so you can draw from just one
+   part of a set. For example:
+
+       Figure\Standing
+       Figure\Seated
+       Figure\Foreshortened
+
+4. In the app, open Library and press "Look for new pictures".
+
+Good to know
+
+- "Basic forms" came with the app. Its pictures were made by the app's own code, so they belong to
+  the project. You can delete the folder once you have pictures of your own.
+- A picture is known by its place and its name. If you move or rename a file, the app treats it as
+  a new picture: the details you wrote for it, and the note that you already drew it, do not follow.
+- details.json holds what you wrote on the Library page (where a picture came from, who made it,
+  whether it may be shown to other people). The app writes it; you do not need to open it.
+- Names that begin with a dot or an underscore are passed over. A folder called _later is a handy
+  place for pictures you have not sorted yet.
