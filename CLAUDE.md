@@ -14,13 +14,18 @@ Standing rules:
 - Truth before completeness: never say something was tested when it was not; never call unfinished work finished.
 - The owner's pictures and notes are not replaceable. Copy before anything risky. Checks use a temporary library
   and made-up pictures, never the real one.
-- Respect other people's rights and sites' terms. No scraping. Nothing fetches pictures from other sites.
-  Pinterest was asked for and checked on 30 November 2026: its robots.txt, terms and developer rules all close off
-  collecting pins by a program (quotes and links in `docs/LIBRARY.md`). Pictures come in through the owner's own
-  hands: a site's own download button, then **Add pictures** in the app.
 - Nothing is published without the owner's say.
 - **This repository is public.** Never commit the owner's pictures or `library/details.json` (both are ignored
   on purpose), or anything personal.
+
+Not one of the owner's rules, and not to be called one: **the app fetches no pictures from other sites.** These
+notes used to list "no scraping" among the owner's rules. The owner never set it for this app and has no rule
+against collecting pictures by a program (said on 30 November 2026); the line had been carried over from the brief
+for The Artist's Archive. The limit that remains is the sites' own. Pinterest's robots.txt and terms close the site
+to programs it has not approved, and its terms ask for Pinterest's own permission, which is not the owner's or an
+assistant's to give (quotes and links in `docs/LIBRARY.md`). So pictures come in through the owner's own hands: a
+site's own download button, then **Add pictures** in the app. Before answering differently, read the site's
+rules again as they stand that day.
 
 ## The code
 

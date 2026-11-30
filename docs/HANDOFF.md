@@ -33,9 +33,13 @@ says otherwise:
 - **Truth before completeness.** Never report something as tested if it was not. Do not call unfinished work finished.
 - **The owner's pictures and notes are not replaceable.** Before anything that could lose them, make a copy.
   Checks use made-up pictures and a temporary library, never the real one.
-- **Respect other people's rights and sites' terms.** No scraping, no pretending to be a browser.
 - **Nothing is published without the owner's say.**
 - Keep personal details and the project out of requests to outside services.
+
+One line stood in this list until 30 November 2026 that was not the owner's for this app: "respect sites' terms,
+no scraping". It was written in the Archive's brief, for museum sources, and was carried over here without the
+owner being asked. The owner has said it is not a rule of theirs. Taking it out changes nothing about Pinterest,
+because that limit is Pinterest's own (decision 12). Do not present it to the owner as their rule.
 
 ## What exists
 
@@ -131,13 +135,21 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
     renames or removes a picture. Each file is judged by its bytes, not its name. A picture already in that
     folder is recognised (same bytes) and left out. What cannot be done as asked comes back as an ordinary answer
     with a sentence (`refused` for one file, `unusable` for the place), so only real faults are errors.
-12. **No Pinterest importer, and not by another road either.** Asked for on 30 November 2026 and checked on
-    Pinterest's own pages: its robots.txt closes the site to every program it does not list; its terms forbid
-    collecting "by using automated means"; its developer rules forbid storing what the official interface
-    returns. Driving a browser to press *Download image* is the same collecting. The pictures are other
-    people's, and this repository is public. The quotes and links are in [LIBRARY.md](LIBRARY.md). The profile
-    itself was never opened by a program. If the owner asks again, the answer is the same unless Pinterest's
-    rules have changed: read them again first.
+12. **No Pinterest importer: where the assistant stopped, not a rule of the owner's.** Asked for on 30 November
+    2026 and checked on Pinterest's own pages: its robots.txt closes the site to every program it does not list;
+    its terms forbid collecting "by using automated means (without our express prior permission)"; its developer
+    rules forbid storing what the official interface returns. Driving a browser to press *Download image* is the
+    same collecting. The owner has no rule against it. The assistant still did not collect the pins, and did
+    not write a collector for the owner to run: the permission that is missing is Pinterest's, and a collector
+    could not have been tried without doing the collecting. The profile itself was never opened by a
+    program. The quotes and links are in [LIBRARY.md](LIBRARY.md). If it is asked again, read Pinterest's rules
+    again first; they may have changed.
+    **The official interface was looked at too.** A personal app may use it with the owner's own key (the
+    guidelines call this "bring-your-own-key"), after the owner applies with a Pinterest business account and
+    Pinterest approves the request. Such an app may not keep what it gets, must link each pin back, and may not
+    "cover or obscure" pins or "apply filters" to them. That could show the owner's boards live for timed
+    drawing; it could not fill the library or feed the value, grey and line tools. Not built: it needs the
+    owner's sign-up and say.
 13. **One picture can be "not settled" inside a settled folder.** Before 0.2 the choice was silently dropped and
     the folder's word stood, which would have counted a found picture as the owner's own. It is now written down
     for the picture whenever its folders say something else. A folder inside a settled folder still cannot say

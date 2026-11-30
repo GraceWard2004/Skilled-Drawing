@@ -55,7 +55,7 @@ Good to know:
 ## Pictures from Pinterest
 
 **Save each pin with Pinterest's own *Download image*, then add the saved files with *Add pictures*.** The app
-does not collect pins for you, and must not be made to (the reasons are below).
+does not collect pins for you: Pinterest does not let a program do that (the reasons are below).
 
 On a computer:
 
@@ -93,8 +93,17 @@ Asked for and checked on 30 November 2026, from Pinterest's own pages. Three sep
    need to access information", and forbid "any automated means or form of scraping or data extraction". An app
    that draws from pictures has to keep them.
 
+   What that interface would allow is narrower: a personal app using your own key, which you get by applying
+   with a Pinterest business account and being approved. It could show your boards live, each pin linked back to
+   Pinterest, with nothing kept. The same guidelines say not to "cover or obscure content from Pinterest. For
+   example, don't apply filters to Pins", so the grey, value and line tools could not be used on those pictures.
+   This is not built.
+
 Having a program press *Download image* for you is the same thing by another road: it is still collecting by
 automated means.
+
+Whose rule is this? Pinterest's. It is not a rule of this project's owner, and the owner's permission cannot
+stand in for it: the terms ask for Pinterest's own.
 
 And apart from Pinterest's rules: the pictures belong to the people who made them, and this project is public,
 so they could never be stored in it.
@@ -106,6 +115,8 @@ Sources:
 - <https://policy.pinterest.com/en/developer-guidelines>
 - <https://help.pinterest.com/en/article/download-an-image>
 - <https://help.pinterest.com/en/article/download-your-pinterest-data>
+- <https://developers.pinterest.com/docs/getting-started/set-up-app/>
+- <https://developers.pinterest.com/docs/getting-started/access-tiers/>
 
 The same goes for other sites: read their rules before taking pictures from them, and use their own download
 button.
