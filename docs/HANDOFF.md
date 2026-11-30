@@ -77,8 +77,9 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   pictures (chosen and dropped, a new set, a file that is not a picture, the same files twice, a folder name
   that cannot be used), the about page. It also fails on any script error, failed request or refusal.
 - **On Windows:** the unit tests run on GitHub's Windows machine as well as its Linux one at every upload of
-  code. The two uploads of 0.1 passed on both (44 of 44). The result for 0.2 is written here once its run
-  has finished. Nothing else has been tried on Windows.
+  code. Every upload so far passed on both; the latest, 0.2, with 53 of 53 on each and none skipped (so the
+  check that a second device on the network is refused ran on Windows too). Nothing else has been tried on
+  Windows.
 
 **Not checked anywhere:**
 
