@@ -14,11 +14,13 @@ export async function mount(main, { isCurrent }) {
     main.innerHTML = `<section class="page narrow">
       <h1>Your library is empty</h1>
       <p class="lead">Skilled Drawing draws from pictures you put on this computer yourself.</p>
-      <ol class="plain-steps">
-        <li>Open the folder ${library.folder ? `<code>${escape(library.folder)}</code>` : 'named <code>library</code> beside the app'}.</li>
-        <li>Make a folder for each kind of subject (for example <em>Figure</em>, <em>Hands</em>, <em>Objects</em>) and put pictures in them.</li>
-        <li>Come back and press the button.</li>
+      ${library.canEdit ? `<ol class="plain-steps">
+        <li>Open the <b>Library</b> page and press <b>Add pictures</b>.</li>
+        <li>Choose picture files from this computer, and name a set for them (for example <em>Figure</em>, <em>Hands</em>, <em>Objects</em>).</li>
+        <li>Come back here to draw.</li>
       </ol>
+      <p class="quiet">The library is an ordinary folder, <code>${escape(library.folder)}</code>: you can also put folders of pictures straight into it.</p>`
+      : '<p>Pictures are added on the computer that runs the app: open its <b>Library</b> page there and press <b>Add pictures</b>.</p>'}
       <p><a class="button primary" href="#/library">Go to the library</a></p>
     </section>`;
     return;

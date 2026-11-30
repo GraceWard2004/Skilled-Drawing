@@ -4,7 +4,7 @@ Practice for the hand and the eye. The app shows you random pictures from your o
 for a set time, and gives you tools for looking harder at any one of them: its big value shapes, its simple
 lines, its colours and a way to mix them, a grid.
 
-**This is a first working version (0.1, 29 November 2026): the idea in a form that runs.** It runs on your own
+**This is an early working version (0.2, 30 November 2026): the idea in a form that runs.** It runs on your own
 computer. Nothing is published, there are no accounts, and nothing is sent anywhere.
 
 > Continuing this work in a new chat? Read **[docs/HANDOFF.md](docs/HANDOFF.md)** first.
@@ -23,9 +23,18 @@ On a Mac or Linux: `npm start` (or `npm run wifi`).
 
 ## Put your pictures in
 
-Open the `library` folder. Make a folder for each kind of subject (`Figure`, `Hands`, `Objects`…) and put pictures
-in them. Then open **Library** in the app and press **Look for new pictures**.
-More in [docs/LIBRARY.md](docs/LIBRARY.md), including what may and may not be shown to other people.
+Open **Library** in the app and press **Add pictures**. Choose picture files that are on your computer (or drop
+them onto the page) and say which set they belong to: `Figure`, `Hands`, `Objects`… The app puts a copy of each
+into its `library` folder. Your own files stay where they are, and nothing already in the library is ever
+replaced.
+
+The library is an ordinary folder, so you can also arrange it by hand: make a folder for each set, put pictures
+in, then press **Look for new pictures** on the Library page.
+
+**Pictures from Pinterest** come in the same way, after you save each one with Pinterest's own *Download image*.
+The app does not collect pins for you. [docs/LIBRARY.md](docs/LIBRARY.md) has the steps and the reasons, and says
+what may and may not be shown to other people.
+
 Your pictures stay on your computer: this project leaves everything in `library` out of GitHub except the
 starter set.
 
@@ -42,14 +51,18 @@ there is something to draw from the first time.
 - **Study a picture:** *Values* (two to five flat tones, with how much of the picture each covers), *Lines* (the
   edges a drawing would start from), *Colour* (the colour at a place, its value out of ten, and a mixing
   suggestion from nine oil paints), grid and flip.
-- **Library:** your folders are the sets. For each picture or folder you can write where it came from, who made
-  it and whether it may be shown to other people; the page keeps count.
+- **Library:** your folders are the sets. **Add pictures** copies files you choose into a set, checks that each
+  really is a picture, and leaves alone any picture that is already there. For each picture or folder you can
+  write where it came from, who made it and whether it may be shown to other people; the page keeps count.
 - **A practice log** on your device: days in a row, minutes this week.
 
 ## What it is not yet
 
 - Not a website or a store app. It runs where you start it.
 - Not checked on a real phone, in Safari or Firefox, or by hand on Windows (see the hand-off page for what was checked).
+- Pictures are added on the computer that runs the app, not from a phone.
+- A newer copy of the app is a new folder with an empty library. Copy your `library` folder across, or keep
+  starting the app from the folder that has your pictures.
 - No small copies of pictures: a library page shows the full files, which is slow for a very large library.
 - The study tools read light and dark only. They do not know what a picture shows.
 - The paint mixing is a rough model for study, not a measured match.

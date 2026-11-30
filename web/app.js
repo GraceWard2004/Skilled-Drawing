@@ -63,6 +63,15 @@ function buildFilters() {
   }).join('');
 }
 
+// A file let go anywhere but a place made for it would otherwise replace the app with that file, session and all.
+for (const kind of ['dragover', 'drop']) {
+  addEventListener(kind, event => {
+    if (event.defaultPrevented || ![...(event.dataTransfer?.types || [])].includes('Files')) return;
+    event.preventDefault();
+    if (kind === 'dragover') event.dataTransfer.dropEffect = 'none';
+  });
+}
+
 buildFilters();
 addEventListener('hashchange', render);
 render();

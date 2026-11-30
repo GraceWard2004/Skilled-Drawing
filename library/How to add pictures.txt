@@ -1,6 +1,13 @@
 HOW TO ADD PICTURES
 
-This folder is the library. Skilled Drawing reads the pictures in it and never changes them.
+This folder is the library. Skilled Drawing reads the pictures in it and never changes, moves or
+removes one.
+
+THE EASY WAY: in the app, open Library and press "Add pictures". Choose picture files that are on
+this computer and say which set they belong to. The app puts a copy of each into this folder, and
+leaves alone any picture that is already here.
+
+BY HAND, in this folder:
 
 1. Make a folder here for each kind of subject. Each of these folders is a SET, and sets are what
    you choose from when you start drawing. For example:
@@ -33,3 +40,7 @@ Good to know
   this folder except "Basic forms".
 - Names that begin with a dot or an underscore are passed over. A folder called _later is a handy
   place for pictures you have not sorted yet.
+- Pictures from Pinterest: save each one with Pinterest's own "Download image" (the three dots on
+  a pin), then add the saved files as above. The app does not fetch pins itself.
+- A newer copy of the app comes as a new folder with an empty library. Copy this whole folder
+  across to keep your pictures and what you wrote about them.

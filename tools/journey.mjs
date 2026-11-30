@@ -8,7 +8,7 @@
 // The app is started here on a spare port with a COPY of the starter pictures and four plain test pictures, so the
 // real library and its details file are never touched.
 import { createRequire } from 'node:module';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp, ROOT } from '../server/server.mjs';
@@ -206,6 +206,86 @@ async function run(label, viewport, extra) {
     await page.keyboard.press('Escape');
     check(`${label}: library: no sideways scroll`, await sideways() <= 1);
     await shot('9-library');
+
+    /* ---------- adding pictures ---------- */
+    const disc = (w, h, colour) => picture(w, h, (x, y) => (Math.hypot(x - w / 2, y - h / 2) < Math.min(w, h) / 3 ? colour : [236, 232, 224]));
+    const pinA = disc(260, 340, [180, 70, 60]), pinB = disc(340, 260, [60, 110, 170]), pinC = disc(300, 300, [90, 140, 80]);
+    const pins = path.join(library, 'Pins', 'Figures');
+    const dialogOpen = () => page.evaluate(() => document.querySelector('#dialog').open);
+    const closedAgain = () => page.waitForFunction(() => !document.querySelector('#dialog').open, null, { timeout: 10000 });
+    const outcome = async () => {
+      await page.waitForFunction(() => /added/.test(document.querySelector('#dialog-title')?.textContent || ''), null, { timeout: 20000 });
+      return page.evaluate(() => ({ head: document.querySelector('#dialog-title').textContent, said: document.querySelector('.add-result')?.innerText || '' }));
+    };
+    /** Files as a browser hands them over when they are dragged in from a folder. */
+    const asDrop = files => page.evaluateHandle(list => {
+      const transfer = new DataTransfer();
+      for (const file of list) transfer.items.add(new File([Uint8Array.from(atob(file.base64), c => c.charCodeAt(0))], file.name, { type: file.type }));
+      return transfer;
+    }, files.map(f => ({ name: f.name, type: f.mimeType, base64: f.buffer.toString('base64') })));
+
+    await press('#add'); await page.waitForSelector('#add-form');
+    const addEmpty = await page.evaluate(() => ({ off: document.querySelector('#add-form [value=add]').disabled, place: document.querySelector('#add-form [name=place]').value, name: !document.querySelector('#new-place').hidden,
+      rights: document.querySelector('#add-form [name=rights]').value, places: [...document.querySelectorAll('#add-form [name=place] option')].map(o => o.textContent.trim()) }));
+    check(`${label}: add: the form opens with nothing chosen, offering the folders there are and a new one`, addEmpty.off && addEmpty.place === '' && addEmpty.name && addEmpty.rights === 'unknown'
+      && addEmpty.places.join('|') === 'Basic forms|Basic forms / Colour|Basic forms / Groups|Basic forms / Single forms|Second set|A new set or folder…', JSON.stringify(addEmpty));
+    await page.setInputFiles('#add-files', [{ name: 'pin one.png', mimeType: 'image/png', buffer: pinA }, { name: 'pin two.jfif', mimeType: 'image/jpeg', buffer: pinB }, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a picture at all') }]);
+    check(`${label}: add: the files chosen are named, and can now be added`, /^3 files chosen: pin one\.png, pin two\.jfif, notes\.txt$/.test(await text('#chosen')) && !(await page.locator('#add-form [value=add]').isDisabled()), await text('#chosen'));
+    await page.fill('#add-form [name=folder]', '_later');
+    await press('#add-form [value=add]');
+    await page.waitForFunction(() => /dot or an underscore/.test(document.querySelector('#add-note')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: add: a folder name the app would pass over is refused in words, and the form stays to put it right`, /passes over folders whose names begin with a dot or an underscore/.test(await text('#add-note')) && await dialogOpen()
+      && !existsSync(path.join(library, '_later')) && !(await page.locator('#add-form [name=folder]').isDisabled()), await text('#add-note'));
+    await page.fill('#add-form [name=folder]', 'Pins\\Figures'); await page.fill('#add-form [name=source]', 'Pinterest');
+    const addFits = await page.evaluate(() => { const d = document.querySelector('#dialog').getBoundingClientRect(); return d.left >= 0 && d.right <= innerWidth + 1 && d.top >= 0 && d.bottom <= innerHeight + 1; });
+    check(`${label}: add: the form fits the screen`, addFits && await sideways() <= 1);
+    await shot('10-add');
+    await press('#add-form [value=add]');
+    const addFirst = await outcome();
+    check(`${label}: add: two pictures go in, and the file that is not a picture is named with the reason`, addFirst.head === '2 pictures added to “Pins/Figures”' && /1 file could not be added/.test(addFirst.said)
+      && /notes\.txt: not a picture this app can read/.test(addFirst.said), JSON.stringify(addFirst));
+    await shot('11-added');
+    await press('#add-form [value=close]'); await closedAgain(); await page.waitForSelector('.tile');
+    const addShown = { lead: await text('.lead'), tiles: await page.locator('.tile').count(), badges: await page.locator('.badge').allInnerTexts(), tags: await text('#set-view .quiet'),
+      open: await page.getAttribute('.set[data-set="Pins"]', 'aria-pressed'), files: readdirSync(pins).sort() };
+    check(`${label}: add: the library shows them at once, in the new set, marked as not settled`, /21 pictures in 3 sets/.test(addShown.lead) && addShown.tiles === 2 && addShown.badges.every(b => b === 'Not settled yet')
+      && /Figures \(2\)/.test(addShown.tags) && addShown.open === 'true', JSON.stringify(addShown));
+    check(`${label}: add: they are copies in the library folder, byte for byte, each with the ending that fits what it is`, addShown.files.join('|') === 'pin one.png|pin two.png'
+      && readFileSync(path.join(pins, 'pin one.png')).equals(pinA) && readFileSync(path.join(pins, 'pin two.png')).equals(pinB), addShown.files.join('|'));
+    await press('.tile >> nth=0'); await page.waitForSelector('#details');
+    check(`${label}: add: where they came from was written down for each`, await page.inputValue('#details [name=source]') === 'Pinterest' && await page.inputValue('#details [name=rights]') === 'unknown');
+    await page.keyboard.press('Escape'); await closedAgain();
+
+    // Again, this time by letting the files go over the form: two that are there already and one new.
+    await press('#add'); await page.waitForSelector('#add-form');
+    const addSecond = await page.evaluate(() => ({ place: document.querySelector('#add-form [name=place]').value, nameHidden: document.querySelector('#new-place').hidden }));
+    check(`${label}: add: the place used last time is offered first`, addSecond.place === 'Pins/Figures' && addSecond.nameHidden, JSON.stringify(addSecond));
+    const dragged = await asDrop([{ name: 'pin one.png', mimeType: 'image/png', buffer: pinA }, { name: 'pin two (1).png', mimeType: 'image/png', buffer: pinB }, { name: 'pin three.png', mimeType: 'image/png', buffer: pinC }]);
+    await page.dispatchEvent('#add-form', 'dragover', { dataTransfer: dragged });
+    const litUp = await page.evaluate(() => document.querySelector('#drop').classList.contains('over'));
+    await page.dispatchEvent('#add-form', 'drop', { dataTransfer: dragged });
+    check(`${label}: add: files held over the form light it up, and letting go chooses them`, litUp && /^3 files chosen/.test(await text('#chosen')) && await page.evaluate(() => !document.querySelector('#drop').classList.contains('over')), await text('#chosen'));
+    await page.selectOption('#add-form [name=place]', 'Second set');
+    const rightsThere = await page.inputValue('#add-form [name=rights]');
+    await page.selectOption('#add-form [name=place]', 'Pins/Figures');
+    check(`${label}: add: “may they be shown” starts from what the chosen folder already says`, rightsThere === 'open' && await page.inputValue('#add-form [name=rights]') === 'unknown', rightsThere);
+    await press('#add-form [value=add]');
+    const addAgain = await outcome();
+    check(`${label}: add: a picture that is already there is left alone, whatever the file is called`, addAgain.head === '1 picture added to “Pins/Figures”' && /2 pictures were already there, and were left as they are/.test(addAgain.said)
+      && readdirSync(pins).sort().join('|') === 'pin one.png|pin three.png|pin two.png', JSON.stringify(addAgain));
+    await press('#add-more'); await page.waitForSelector('#add-form [name=place]');
+    check(`${label}: add: “Add more” starts afresh`, await page.locator('#add-form [value=add]').isDisabled() && /Drop pictures here/.test(await text('#chosen')));
+    await press('#add-form [value=close]'); await closedAgain();
+    check(`${label}: add: the count is right afterwards`, /22 pictures in 3 sets/.test(await text('.lead')) && await page.locator('.tile').count() === 3, await text('.lead'));
+
+    // Files let go anywhere on the page open the same form, already holding them.
+    await page.dispatchEvent('.page.library', 'drop', { dataTransfer: await asDrop([{ name: 'loose.png', mimeType: 'image/png', buffer: pinC }]) });
+    await page.waitForSelector('#add-form');
+    check(`${label}: add: a file let go on the page opens the form with it`, /^1 file chosen: loose\.png$/.test(await text('#chosen')));
+    await press('#add-form [value=close]'); await closedAgain();
+    check(`${label}: add: cancelling adds nothing`, readdirSync(pins).length === 3 && !existsSync(path.join(library, 'details.json.writing')));
+    check(`${label}: library: still no sideways scroll`, await sideways() <= 1);
+    await shot('12-library-after');
 
     /* ---------- about, and the start page again ---------- */
     await page.goto(base + '/#/about'); await page.waitForSelector('.about');

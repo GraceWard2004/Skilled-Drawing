@@ -6,6 +6,8 @@
 //   GET  /api/pictures?set=&tag=  the pictures of a set (in pages)
 //   GET  /api/pictures/<id>       one picture's details
 //   POST /api/session             choose pictures for a drawing session
+//   POST /api/pictures?folder=&name=   put a copy of one picture file into the library     — this computer only
+//                                 (the file itself is the body; never replaces anything)
 //   PUT  /api/details             write where a picture (or a folder of them) came from   — this computer only
 //   POST /api/rescan              look at the library folder again                         — this computer only
 //   GET  /pictures/<id>           the picture file itself
@@ -14,7 +16,7 @@ import { createReadStream, promises as fs, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanLibrary, saveDetails, summarise, detailsFor, folderDetails, RIGHTS, PUBLISHABLE } from './library.mjs';
+import { scanLibrary, saveDetails, summarise, detailsFor, folderDetails, addPicture, Unusable, RIGHTS, PUBLISHABLE } from './library.mjs';
 import { pickPictures, LIMITS } from '../web/core/session-core.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +31,16 @@ const CONTENT_POLICY = "default-src 'self'; img-src 'self' blob: data:; style-sr
   "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
 const BODY_LIMIT = 256 * 1024;
+/** The largest picture file taken by "Add pictures". Far above any photograph; it keeps a mistaken video out. */
+const ADD_LIMIT = 40 * 1024 * 1024;
+/** When the library folder will not take a file: what to tell the owner. Anything else is a fault of the app. */
+const CANNOT_WRITE = {
+  ENOSPC: 'The disk is full, so nothing more can be added.',
+  EACCES: 'The library folder cannot be written to. It may be protected, or open in another program.',
+  EPERM: 'The library folder cannot be written to. It may be protected, or open in another program.',
+  EROFS: 'The library folder is on a disk that cannot be written to.',
+  ENAMETOOLONG: 'That makes a name too long for this computer. Use a shorter folder name.',
+};
 
 class Refusal extends Error { constructor(status, message) { super(message); this.status = status; } }
 const refuse = (status, message) => { throw new Refusal(status, message); };
@@ -44,12 +56,18 @@ export function localAddresses() {
  * @param {string} [options.dataDir]    where the app keeps what it can always rebuild
  * @param {string} [options.webDir]     the app's own pages
  * @param {string[]} [options.hosts]    extra host names this server answers to (the computer's Wi-Fi addresses)
+ * @param {number} [options.addLimit]   the largest picture file "Add pictures" takes, in bytes
  */
-export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'web'), hosts = [], log = () => {} } = {}) {
+export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'web'), hosts = [], addLimit = ADD_LIMIT, log = () => {} } = {}) {
   libraryDir = path.resolve(libraryDir); dataDir = path.resolve(dataDir); webDir = path.resolve(webDir);
   const allowedHosts = new Set(['localhost', '127.0.0.1', '[::1]', ...hosts.map(h => h.toLowerCase())]);
   const cacheFile = path.join(dataDir, 'library-cache.json');
   let library = { pictures: [], byId: new Map(), summary: summarise([]), problems: [], scannedAt: null, details: null, defaults: {} }, sizeCache = null, scanning = null;
+  /** Pictures added since the library was last read: { file, folder, bytes }. Until then they are known only here. */
+  const added = [];
+  // One change to the library folder at a time: two that overlap could each undo part of the other.
+  let queue = Promise.resolve();
+  const oneAtATime = work => { const turn = queue.then(work); queue = turn.catch(() => {}); return turn; };
 
   /** Reads the library folder. Sizes already known are kept between starts, so only new pictures are opened. */
   async function rescan() {
@@ -58,8 +76,9 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
         try { sizeCache = new Map(Object.entries(JSON.parse(await fs.readFile(cacheFile, 'utf8')))); } catch { sizeCache = new Map(); }
       }
       await fs.mkdir(libraryDir, { recursive: true });
+      const before = added.length;
       const found = await scanLibrary(libraryDir, { cache: sizeCache });
-      sizeCache = found.cache;
+      sizeCache = found.cache; added.splice(0, before);
       library = { pictures: found.pictures, byId: new Map(found.pictures.map(p => [p.id, p])), summary: summarise(found.pictures),
         problems: found.problems, scannedAt: new Date().toISOString(), details: found.details, defaults: found.defaults };
       try { await fs.mkdir(dataDir, { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(Object.fromEntries(sizeCache))); } catch { /* a cache that cannot be written is only slower next time */ }
@@ -79,13 +98,29 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
     res.end(res.req.method === 'HEAD' ? undefined : data);
   }
 
+  /** What was sent, up to a limit. A request that says beforehand it is larger is refused without being read. */
+  async function readBody(req, limit, tooMuch) {
+    if (Number(req.headers['content-length']) > limit) refuse(413, tooMuch);
+    let size = 0; const parts = [];
+    for await (const chunk of req) { size += chunk.length; if (size > limit) refuse(413, tooMuch); parts.push(chunk); }
+    return Buffer.concat(parts);
+  }
+
   async function readJson(req) {
     if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) refuse(415, 'Send JSON.');
-    let size = 0; const parts = [];
-    for await (const chunk of req) { size += chunk.length; if (size > BODY_LIMIT) refuse(413, 'That is too much to send at once.'); parts.push(chunk); }
-    try { const body = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); return body && typeof body === 'object' ? body : {}; }
+    const sent = await readBody(req, BODY_LIMIT, 'That is too much to send at once.');
+    try { const body = JSON.parse(sent.toString('utf8') || '{}'); return body && typeof body === 'object' ? body : {}; }
     catch { return refuse(400, 'That could not be read as JSON.'); }
   }
+
+  /** A file, sent as it is. A page of another site cannot send this kind of body here without asking first, and is not answered. */
+  async function readUpload(req) {
+    if (!/^application\/octet-stream\b/i.test(req.headers['content-type'] || '')) refuse(415, 'Send the file as it is.');
+    return readBody(req, addLimit, `That file is larger than ${Math.round(addLimit / 1048576)} MB, which is more than the app takes.`);
+  }
+
+  /** Pictures of this folder that are exactly this long: the ones a file being added could be a second copy of. */
+  const known = (folder, size) => [...library.pictures, ...added].filter(p => p.folder === folder && p.bytes === size).map(p => p.file);
 
   /** A changing request must come from the app's own pages: a page of another site cannot send JSON here unasked. */
   function ownRequest(req) {
@@ -105,7 +140,7 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
 
     if (route === '/api/library' && method === 'GET') {
       return send(res, 200, { ...library.summary, problems: library.problems.slice(0, 40), problemCount: library.problems.length, scannedAt: library.scannedAt,
-        canEdit: canEdit(req), ...(canEdit(req) ? { folder: libraryDir, folderDetails: library.details ? folderDetails(library.details, library.defaults) : {} } : {}), rightsKinds: RIGHTS });
+        canEdit: canEdit(req), ...(canEdit(req) ? { folder: libraryDir, folderDetails: library.details ? folderDetails(library.details, library.defaults) : {}, addLimit } : {}), rightsKinds: RIGHTS });
     }
 
     if (route === '/api/pictures' && method === 'GET') {
@@ -131,6 +166,34 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
       return send(res, 200, { seed, available: pool.length, repeated: chosen.repeated, pictures: chosen.pictures.map(p => visible(p, req)) });
     }
 
+    if (route === '/api/pictures' && method === 'POST') {
+      ownRequest(req);
+      if (!canEdit(req)) refuse(403, 'Pictures are added on the computer that holds the library.');
+      const bytes = await readUpload(req), asked = url.searchParams;
+      return send(res, 200, await oneAtATime(async () => {
+        let answer;
+        try { answer = await addPicture(libraryDir, { folder: asked.get('folder') || '', name: asked.get('name') || '', bytes, known }); }
+        catch (error) {
+          // The folder cannot be used as asked, or the disk will not take the file: said in words, and nothing was written.
+          const why = error instanceof Unusable ? error.message : CANNOT_WRITE[error.code];
+          if (!why) throw error;
+          return { status: 'unusable', why };
+        }
+        if (answer.status !== 'added') return answer;
+        added.push({ file: answer.file, folder: answer.folder, bytes: bytes.length });
+        // What the owner said about the pictures being added (where they came from, whose they are) is written for
+        // the picture itself, and only where it differs from what its folders already say.
+        const said = detailsFor(answer.file, { folders: library.details?.folders || {}, pictures: {} }, library.defaults), values = {};
+        const source = (asked.get('source') || '').trim(), rights = asked.get('rights');
+        if (source && source !== said.source) values.source = source;
+        if (RIGHTS.includes(rights) && rights !== said.rights) values.rights = rights;
+        if (Object.keys(values).length) {
+          try { await saveDetails(libraryDir, 'picture', answer.file, values, library.defaults); } catch { answer.noted = false; }
+        }
+        return answer;
+      }));
+    }
+
     if (route === '/api/details' && method === 'PUT') {
       ownRequest(req);
       if (!canEdit(req)) refuse(403, 'Details can be changed on the computer that holds the library.');
@@ -144,7 +207,7 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
         key = String(body.folder || '');
         if (!key || !library.pictures.some(p => p.folder === key || p.folder.startsWith(key + '/'))) refuse(404, 'There is no folder of that name with pictures in it.');
       } else refuse(400, 'Say whether this is for a picture or for a folder.');
-      const details = await saveDetails(libraryDir, body.target, key, body.values);
+      const details = await oneAtATime(() => saveDetails(libraryDir, body.target, key, body.values, library.defaults));
       for (const p of library.pictures) Object.assign(p, detailsFor(p.file, details, library.defaults));
       library.summary = summarise(library.pictures); library.details = details;
       return send(res, 200, { saved: true, target: body.target, ...(body.target === 'picture' ? { picture: visible(library.byId.get(body.id), req) } : { folder: key }) });

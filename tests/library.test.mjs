@@ -2,10 +2,11 @@
 // about a picture (source, credit, rights) lives beside the pictures in details.json.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync, existsSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { scanLibrary, summarise, pictureId, placeOf, loadDetails, saveDetails, detailsFor, folderDetails, RIGHTS, DETAILS_FILE, FOLDER_FILE } from '../server/library.mjs';
+import { scanLibrary, summarise, pictureId, placeOf, loadDetails, saveDetails, detailsFor, folderDetails, addPicture, folderParts, pictureFileName, Unusable,
+  RIGHTS, DETAILS_FILE, FOLDER_FILE } from '../server/library.mjs';
 import { picture } from '../tools/png.mjs';
 
 let root;
@@ -54,6 +55,7 @@ test('the summary counts sets, tags and how many pictures may be published', asy
   assert.deepEqual(summary.rights, { own: 0, licensed: 0, open: 0, unknown: 5 }, 'nothing is assumed to be publishable');
   assert.equal(summary.sets[0].publishable, 0);
   assert.equal(summary.sets[0].cover, pictures[0].id);
+  assert.deepEqual(summary.folders, ['Figure', 'Figure/Seated', 'Figure/Seated/Back view', 'Figure/Standing', 'Hands'], 'every folder that holds pictures, for choosing where new ones go');
 });
 
 test('details: a folder speaks for its pictures, a picture’s own entry speaks louder, and nothing unknown is kept', async () => {
@@ -123,4 +125,132 @@ test('a folder can say for itself whose its pictures are; what the app wrote spe
 test('a library folder that does not exist yet is an empty library, not an error', async () => {
   const { pictures, problems } = await scanLibrary(path.join(root, 'nowhere'));
   assert.deepEqual(pictures, []); assert.deepEqual(problems, []);
+});
+
+/* ------------------------------------------------------------------ adding pictures the owner chose */
+
+/** The first bytes of a JPEG: enough for its size to be read, as for a real one. */
+const jpeg = (width, height) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, ...Buffer.from('JFIF\0'), 1, 1, 0, 0, 1, 0, 1, 0, 0,
+  0xff, 0xc0, 0, 17, 8, height >> 8, height & 255, width >> 8, width & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
+const container = brand => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftyp' + brand), Buffer.alloc(40)]);
+
+test('a folder typed by a person becomes a place inside the library, or is refused in words', () => {
+  assert.deepEqual(folderParts('Figure'), ['Figure']);
+  assert.deepEqual(folderParts(' Figure \\ Standing   poses / '), ['Figure', 'Standing poses'], 'either slash, and spare spaces, as people type them');
+  assert.deepEqual(folderParts('/Figure//Seated.'), ['Figure', 'Seated'], 'Windows drops a dot at the end by itself, so it is dropped here');
+  assert.deepEqual(folderParts('Console/Company'), ['Console', 'Company'], 'only the exact device names are kept by Windows');
+  assert.deepEqual(folderParts('Études/Mains'), ['Études', 'Mains']);
+  assert.deepEqual(folderParts('Old\tmasters'), ['Old masters'], 'a tab is a space');
+  for (const bad of ['', '   ', '/', '..', 'Figure/../Hands', './x', 'C:\\Users\\me', 'a<b', 'what?', '_later', 'Figure/.hidden', 'CON', 'Figure/lpt1', 'nul.txt', 'x'.repeat(61), 'a/b/c/d/e', 'bell\u0007']) {
+    assert.throws(() => folderParts(bad), Unusable, JSON.stringify(bad));
+  }
+});
+
+test('a picture keeps its name, made safe, with the ending that fits what it really is', () => {
+  assert.equal(pictureFileName('hand study.jpg', 'jpeg'), 'hand study.jpg');
+  assert.equal(pictureFileName('IMG_0042.JPG', 'jpeg'), 'IMG_0042.JPG', 'a right ending is left as it was written');
+  assert.equal(pictureFileName('download.jfif', 'jpeg'), 'download.jpg', 'what browsers on Windows often call a JPEG');
+  assert.equal(pictureFileName('says png.png', 'jpeg'), 'says png.jpg');
+  assert.equal(pictureFileName('no ending', 'webp'), 'no ending.webp');
+  assert.equal(pictureFileName('Screenshot 2026.11.30', 'png'), 'Screenshot 2026.11.30.png', 'a date is not an ending');
+  assert.equal(pictureFileName('_MG_1234.jpg', 'jpeg'), 'MG_1234.jpg', 'a name beginning with an underscore would be passed over by the app');
+  assert.equal(pictureFileName('..hidden.gif', 'gif'), 'hidden.gif');
+  assert.equal(pictureFileName('C:\\Users\\me\\Downloads\\a.png', 'png'), 'a.png');
+  assert.equal(pictureFileName('../../outside.png', 'png'), 'outside.png');
+  assert.equal(pictureFileName('what? <this>.png', 'png'), 'what this.png');
+  assert.equal(pictureFileName('con.png', 'png'), 'picture con.png');
+  assert.equal(pictureFileName('', 'jpeg'), 'picture.jpg');
+  assert.equal(pictureFileName('é'.repeat(200) + '.png', 'png'), 'é'.repeat(80) + '.png');
+});
+
+test('adding a picture: a copy goes where it was asked, and nothing already there is ever replaced', async () => {
+  const lib = mkdtempSync(path.join(tmpdir(), 'skilled-add-')), standing = path.join(lib, 'Figure', 'Standing');
+  try {
+    const a = grey(40, 60, 100), b = grey(40, 60, 200);
+    const first = await addPicture(lib, { folder: 'Figure/Standing', name: 'pose.png', bytes: a });
+    assert.deepEqual(first, { status: 'added', file: 'Figure/Standing/pose.png', id: pictureId('Figure/Standing/pose.png'), folder: 'Figure/Standing', width: 40, height: 60 });
+    assert.deepEqual(readFileSync(path.join(standing, 'pose.png')), a, 'byte for byte the file that was given');
+
+    // The same file again: recognised, nothing written.
+    assert.deepEqual(await addPicture(lib, { folder: 'Figure/Standing', name: 'pose.png', bytes: a }), { status: 'same', file: first.file, id: first.id, folder: 'Figure/Standing' });
+    // Another picture that happens to have the same name gets a name of its own; the first is as it was.
+    const second = await addPicture(lib, { folder: 'Figure/Standing', name: 'pose.png', bytes: b });
+    assert.deepEqual([second.status, second.file], ['added', 'Figure/Standing/pose (2).png']);
+    assert.deepEqual(readFileSync(path.join(standing, 'pose.png')), a, 'the picture that was there is untouched');
+    assert.deepEqual(readFileSync(path.join(standing, 'pose (2).png')), b);
+    assert.deepEqual((await addPicture(lib, { folder: 'Figure/Standing', name: 'pose.png', bytes: b })).file, 'Figure/Standing/pose (2).png', 'and that one is recognised in its turn');
+    assert.equal((await addPicture(lib, { folder: 'Figure/Standing', name: 'pose.png', bytes: grey(40, 60, 30) })).file, 'Figure/Standing/pose (3).png');
+
+    // "figure\standing" is the folder that is already there, on every system; a name that differs only in capitals counts as taken.
+    const capitals = await addPicture(lib, { folder: 'figure\\STANDING', name: 'POSE.PNG', bytes: grey(41, 61) });
+    assert.deepEqual([capitals.file, capitals.folder], ['Figure/Standing/POSE (4).PNG', 'Figure/Standing']);
+    assert.deepEqual(readdirSync(lib), ['Figure'], 'no second folder in other capitals');
+    assert.deepEqual(readdirSync(standing).sort(), ['POSE (4).PNG', 'pose (2).png', 'pose (3).png', 'pose.png']);
+
+    // The same picture under another name (downloaded twice, say) is recognised when the library knows a file of that length there.
+    const twin = await addPicture(lib, { folder: 'Figure/Standing', name: 'pose (1).png', bytes: a, known: (folder, size) => (folder === 'Figure/Standing' && size === a.length ? ['Figure/Standing/pose.png'] : []) });
+    assert.deepEqual([twin.status, twin.file], ['same', 'Figure/Standing/pose.png']);
+    // …and a file of the same length that is another picture is not mistaken for it.
+    const other = await addPicture(lib, { folder: 'Figure/Standing', name: 'other.png', bytes: b, known: () => ['Figure/Standing/pose.png', 'Figure/Standing/gone.png', 'Hands/elsewhere.png'] });
+    assert.deepEqual([other.status, other.file], ['added', 'Figure/Standing/other.png']);
+    assert.equal(readdirSync(standing).length, 5, 'one more file, under its own name');
+
+    // What a file is called does not decide what it is, and its ending is put right.
+    assert.equal((await addPicture(lib, { folder: 'Hands', name: 'download.jfif', bytes: jpeg(300, 200) })).file, 'Hands/download.jpg');
+    assert.equal((await addPicture(lib, { folder: 'Hands', name: 'really a jpeg.png', bytes: jpeg(301, 200) })).file, 'Hands/really a jpeg.jpg');
+    assert.equal((await addPicture(lib, { folder: 'Hands', name: '_MG_7.JPG', bytes: jpeg(302, 200) })).file, 'Hands/MG_7.JPG');
+    assert.deepEqual(await addPicture(lib, { folder: 'Hands', name: 'notes.txt', bytes: Buffer.from('just words') }), { status: 'refused', why: 'not a picture this app can read (JPEG, PNG, WebP and GIF are)' });
+    assert.match((await addPicture(lib, { folder: 'Hands', name: 'pretends.jpg', bytes: Buffer.from('<html><script>alert(1)</script></html>') })).why, /not a picture/);
+    assert.match((await addPicture(lib, { folder: 'Hands', name: 'IMG_1.HEIC', bytes: container('heic') })).why, /HEIC.*JPEG first/);
+    assert.match((await addPicture(lib, { folder: 'Hands', name: 'clip.mp4', bytes: container('isom') })).why, /video/);
+    assert.match((await addPicture(lib, { folder: 'Hands', name: 'empty.jpg', bytes: Buffer.alloc(0) })).why, /empty/);
+    assert.deepEqual(readdirSync(path.join(lib, 'Hands')).sort(), ['MG_7.JPG', 'download.jpg', 'really a jpeg.jpg'], 'what was refused left nothing behind');
+
+    // A place that cannot be used is refused in words, and nothing is written anywhere.
+    const outside = 'outside-' + path.basename(lib);
+    for (const folder of ['../' + outside, '..\\' + outside, '', '_later', 'a:b']) await assert.rejects(addPicture(lib, { folder, name: 'x.png', bytes: a }), Unusable, JSON.stringify(folder));
+    assert.ok(!existsSync(path.join(lib, '..', outside)) && !existsSync(path.join(lib, '_later')));
+    writeFileSync(path.join(lib, 'Figure', 'A file'), 'x');
+    await assert.rejects(addPicture(lib, { folder: 'Figure/a FILE/inside', name: 'x.png', bytes: a }), /“A file” is already there and is not a folder/);
+    assert.equal(readFileSync(path.join(lib, 'Figure', 'A file'), 'utf8'), 'x');
+    // A shortcut to a folder somewhere else is not followed out of the library (Windows needs special rights to make one, so not tried there).
+    if (process.platform !== 'win32') {
+      const elsewhere = mkdtempSync(path.join(tmpdir(), 'skilled-elsewhere-'));
+      try {
+        symlinkSync(elsewhere, path.join(lib, 'Shortcut'));
+        await assert.rejects(addPicture(lib, { folder: 'Shortcut', name: 'x.png', bytes: a }), Unusable);
+        assert.deepEqual(readdirSync(elsewhere), []);
+      } finally { rmSync(elsewhere, { recursive: true, force: true }); }
+    }
+
+    // What was added is what the library then reads, under the ids that were given.
+    const { pictures, problems } = await scanLibrary(lib);
+    assert.deepEqual(pictures.map(p => p.file).sort(), ['Figure/Standing/POSE (4).PNG', 'Figure/Standing/other.png', 'Figure/Standing/pose (2).png', 'Figure/Standing/pose (3).png', 'Figure/Standing/pose.png',
+      'Hands/MG_7.JPG', 'Hands/download.jpg', 'Hands/really a jpeg.jpg']);
+    assert.equal(pictures.find(p => p.file === first.file).id, first.id); assert.equal(pictures.find(p => p.file === capitals.file).id, capitals.id);
+    assert.deepEqual(problems, []);
+    assert.deepEqual(pictures.find(p => p.file === 'Hands/download.jpg').type, 'image/jpeg');
+  } finally { rmSync(lib, { recursive: true, force: true }); }
+});
+
+test('one picture can be “not settled” inside a folder that is settled, and only then is it written down', async () => {
+  const lib = mkdtempSync(path.join(tmpdir(), 'skilled-unsettled-'));
+  try {
+    for (const name of ['mine.png', 'found.png']) { mkdirSync(path.join(lib, 'Figure'), { recursive: true }); writeFileSync(path.join(lib, 'Figure', name), grey(20, 20)); }
+    await saveDetails(lib, 'folder', 'Figure', { rights: 'own' });
+    await saveDetails(lib, 'picture', 'Figure/found.png', { rights: 'unknown', source: 'Pinterest' });
+    let by = Object.fromEntries((await scanLibrary(lib)).pictures.map(p => [p.name, p]));
+    assert.equal(by.mine.rights, 'own'); assert.equal(by.found.rights, 'unknown', 'the picture’s own word stands against its folder’s');
+    assert.deepEqual((await loadDetails(lib)).pictures['Figure/found.png'], { source: 'Pinterest', rights: 'unknown' });
+    // Where no folder says anything, "not settled" is the same as saying nothing, and nothing is kept.
+    await saveDetails(lib, 'folder', 'Figure', {});
+    await saveDetails(lib, 'picture', 'Figure/mine.png', { rights: 'unknown' });
+    assert.equal((await loadDetails(lib)).pictures['Figure/mine.png'], undefined);
+    // A folder's own note counts as the folder speaking.
+    writeFileSync(path.join(lib, 'Figure', FOLDER_FILE), JSON.stringify({ rights: 'open', licence: 'CC0' }));
+    const { defaults } = await scanLibrary(lib);
+    await saveDetails(lib, 'picture', 'Figure/mine.png', { rights: 'unknown' }, defaults);
+    by = Object.fromEntries((await scanLibrary(lib)).pictures.map(p => [p.name, p]));
+    assert.equal(by.mine.rights, 'unknown'); assert.equal(by.mine.licence, 'CC0', 'the rest still comes from the folder');
+  } finally { rmSync(lib, { recursive: true, force: true }); }
 });

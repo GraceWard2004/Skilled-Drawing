@@ -45,6 +45,8 @@ main { outline: none; }
 
 dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: var(--gap-5); width: min(560px, calc(100vw - 2 * var(--gap-4))); max-height: calc(100dvh - 2 * var(--gap-4)); box-shadow: var(--shadow); }
 dialog::backdrop { background: rgb(0 0 0 / 45%); }
+/* On a small screen a form can be taller than the dialog: what can be pressed stays in reach while the rest scrolls under it. */
+dialog .actions { position: sticky; bottom: calc(-1 * var(--gap-5)); margin: var(--gap-3) 0 calc(-1 * var(--gap-5)); padding: var(--gap-4) 0 var(--gap-5); background: linear-gradient(to top, var(--surface) 78%, transparent); }
 
 /* the start page */
 .step { border: 0; padding: 0; margin: 0 0 var(--gap-6); min-width: 0; }
@@ -107,6 +109,15 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .field input:not([type=range]), .field select, .field textarea { width: 100%; min-height: 42px; padding: var(--gap-2) var(--gap-3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); font-weight: 400; }
 .field input[readonly], .field textarea[readonly] { background: var(--surface-2); }
 .field textarea { resize: vertical; }
+.field-hint { font-weight: 400; color: var(--muted); }
+
+/* adding pictures */
+.drop { display: grid; justify-items: center; gap: var(--gap-3); padding: var(--gap-5) var(--gap-4); margin: var(--gap-3) 0 var(--gap-4); border: 2px dashed var(--line); border-radius: var(--radius); background: var(--bg); text-align: center; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.add-result { padding-left: 1.2em; margin: var(--gap-3) 0; }
+.add-result li { margin-bottom: var(--gap-2); }
+.add-result ul { padding-left: 1.2em; margin-top: var(--gap-1); color: var(--muted); }
 
 /* the about page */
 .keys { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap-2) var(--gap-4); margin: var(--gap-3) 0; }

@@ -15,6 +15,9 @@ Standing rules:
 - The owner's pictures and notes are not replaceable. Copy before anything risky. Checks use a temporary library
   and made-up pictures, never the real one.
 - Respect other people's rights and sites' terms. No scraping. Nothing fetches pictures from other sites.
+  Pinterest was asked for and checked on 30 November 2026: its robots.txt, terms and developer rules all close off
+  collecting pins by a program (quotes and links in `docs/LIBRARY.md`). Pictures come in through the owner's own
+  hands: a site's own download button, then **Add pictures** in the app.
 - Nothing is published without the owner's say.
 - **This repository is public.** Never commit the owner's pictures or `library/details.json` (both are ignored
   on purpose), or anything personal.
@@ -25,6 +28,8 @@ Standing rules:
 - `web/core/form-engine.js` and `web/core/pigments.js` were carried over from the Archive unchanged. Treat them as a
   library: use them, test around them, do not restyle them.
 - Paths inside the library always use forward slashes (the owner is on Windows; the checks also run there).
+- The app never changes, moves, renames or removes a picture that is in the library. `addPicture` only ever writes
+  a new file under a name that was free. Keep both true.
 - The site's content policy allows no inline styles or scripts: set styles through classes or `style.setProperty`.
 - Not the Archive's name, logo, colours or look.
 

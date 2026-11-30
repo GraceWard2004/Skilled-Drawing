@@ -34,11 +34,12 @@ export async function mount(main, { isCurrent }) {
     <p><b>Colour</b> tells you the colour at a place, how light it is on a scale of ten, and a way to mix it from these nine oil paints: ${PIGMENTS.map(p => escape(p.name)).join(', ')}. The mixing is a rough model made for study. It is not measured from real paint, and a screen does not show paint as paint looks. Use it as a direction: mix a little, hold it against the picture, adjust.</p>
 
     <h2>What is kept, and where</h2>
-    <p>Your pictures are files in a folder on your computer. The app reads them and never changes them. What you write about a picture (where it came from, who made it) is kept beside them in <code>details.json</code>.</p>
+    <p>Your pictures are files in a folder on your computer. The app reads them and never changes, moves or removes one. <b>Add pictures</b> on the <a href="#/library">Library</a> page puts copies of files you choose into that folder; your own files stay where they are. What you write about a picture (where it came from, who made it) is kept beside them in <code>details.json</code>.</p>
     <p>Your choices, your practice log and the list of pictures you drew lately are kept in this browser, on this device. Nothing is sent anywhere, and there are no accounts.${done.sessions ? ` So far on this device: ${done.sessions} session${done.sessions === 1 ? '' : 's'}, ${done.pictures} picture${done.pictures === 1 ? '' : 's'}, ${escape(spoken(done.seconds))}.` : ''}</p>
 
     <h2>Other people’s pictures</h2>
     <p>A picture found on the web belongs to whoever made it. Drawing from it for your own practice is one thing; putting it in an app that other people use is another, and needs the maker’s permission or an open licence. The <a href="#/library">Library</a> page keeps count of which pictures are settled.</p>
+    <p>The app does not fetch pictures from Pinterest or any other site: those sites’ rules do not allow collecting by a program. Save a picture with the site’s own download button, then add the file.</p>
 
     <p class="quiet">Skilled Drawing ${escape(health?.version || '')}</p>
   </section>`;

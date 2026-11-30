@@ -1,10 +1,11 @@
 // The library page: what pictures the app sees, set by set, and for each picture where it came from and whether it
 // may be shown to other people. The pictures themselves are files in a folder on the computer; this page never
-// moves or changes them.
-import { $, $$, api, escape, pictureUrl, pictureAlt, toast, openDialog, RIGHTS_LABEL } from '../ui.js';
+// moves, changes or removes one. "Add pictures" puts copies of files the owner chooses into that folder.
+import { $, $$, api, escape, keep, pictureUrl, pictureAlt, toast, openDialog, RIGHTS_LABEL } from '../ui.js';
 
-const PAGE = 60;
+const PAGE = 60, REFUSALS_SHOWN = 8;
 const count = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
+const hasFiles = event => [...(event.dataTransfer?.types || [])].includes('Files');
 
 export async function mount(main, { isCurrent }) {
   main.innerHTML = '<section class="page library"><p class="loading">Reading your library…</p></section>';
@@ -21,8 +22,12 @@ export async function mount(main, { isCurrent }) {
       </header>
       <div class="card how">
         <h2>Adding pictures</h2>
-        <p>Pictures are ordinary files in a folder on this computer${library.folder ? `: <code>${escape(library.folder)}</code>` : ''}. Each folder directly inside it is a <b>set</b> (Figure, Hands, Objects…); folders inside a set become <b>tags</b> (Standing, Seated…). JPEG, PNG, WebP and GIF are read.</p>
-        ${library.canEdit ? '<p><button class="button" type="button" id="rescan">Look for new pictures</button> <span class="form-note" id="rescan-note" role="status"></span></p>' : '<p class="quiet">Pictures are added on the computer that holds the library.</p>'}
+        ${library.canEdit ? `<p>Choose picture files that are on this computer, or drop them onto this page. A copy of each goes into your library, in the set you name.</p>
+        <p><button class="button primary" type="button" id="add">Add pictures</button></p>
+        <p class="quiet">The library is an ordinary folder on this computer: <code>${escape(library.folder)}</code>. Each folder directly inside it is a <b>set</b> (Figure, Hands, Objects…); folders inside a set become <b>tags</b> (Standing, Seated…). JPEG, PNG, WebP and GIF are read. If you put pictures into that folder yourself, press this afterwards:</p>
+        <p><button class="button" type="button" id="rescan">Look for new pictures</button> <span class="form-note" id="rescan-note" role="status"></span></p>`
+        : `<p>The library is a folder of pictures on the computer that runs the app. Each folder directly inside it is a <b>set</b> (Figure, Hands, Objects…); folders inside a set become <b>tags</b> (Standing, Seated…).</p>
+        <p class="quiet">Pictures are added on the computer that holds the library.</p>`}
         ${library.problemCount ? `<details class="problems"><summary>${count(library.problemCount, 'file')} could not be read</summary><ul>${library.problems.map(p => `<li><code>${escape(p.file)}</code>: ${escape(p.why)}</li>`).join('')}</ul></details>` : ''}
       </div>
       ${library.total ? `<div class="card rights">
@@ -116,10 +121,154 @@ export async function mount(main, { isCurrent }) {
     await closed;
   }
 
+  /**
+   * Copies of picture files the owner chose (or dropped) go into a folder of the library, one after the other.
+   * The server looks at each file itself and never replaces anything; this only asks, and says what happened.
+   */
+  async function addPictures(first = []) {
+    const remembered = keep.read('add', {}), folders = library.folders || [], limit = library.addLimit || Infinity;
+    const sources = [...new Set(['Pinterest', ...(Array.isArray(remembered.sources) ? remembered.sources : [])])].slice(0, 6);
+    const dialog = $('#dialog'), ending = new AbortController();
+    let files = [], running = false, stop = false;
+    const closed = openDialog(`<form method="dialog" class="details add" id="add-form">
+      <h2 id="dialog-title">Add pictures</h2>
+      <p class="quiet">Choose picture files that are on this computer. A copy of each is put into your library; your own files stay where they are.</p>
+      <div class="drop" id="drop">
+        <p id="chosen" role="status">Drop pictures here, or</p>
+        <button type="button" class="button" id="choose">Choose pictures…</button>
+        <input type="file" id="add-files" class="sr" multiple accept="image/*" tabindex="-1" aria-label="Picture files to add">
+      </div>
+      <label class="field">Add them to
+        <select name="place">${folders.map(f => `<option value="${escape(f)}"${f === remembered.place ? ' selected' : ''}>${escape(f.split('/').join(' / '))}</option>`).join('')}
+          <option value=""${folders.includes(remembered.place) ? '' : ' selected'}>A new set or folder…</option></select></label>
+      <label class="field" id="new-place">Name of the new set
+        <input name="folder" maxlength="200" autocomplete="off" placeholder="Figure">
+        <span class="field-hint">For a folder inside a set, write both, like this: Figure/Standing</span></label>
+      <label class="field">Where they came from (if you want it noted)
+        <input name="source" maxlength="500" autocomplete="off" list="add-sources" placeholder="Pinterest, a book, “my own photographs”">
+        <datalist id="add-sources">${sources.map(text => `<option value="${escape(text)}"></option>`).join('')}</datalist></label>
+      <label class="field">May they be shown to other people?
+        <select name="rights">${library.rightsKinds.map(kind => `<option value="${kind}"${kind === 'unknown' ? ' selected' : ''}>${escape(RIGHTS_LABEL[kind])}</option>`).join('')}</select></label>
+      <p class="form-note" id="add-note" role="status"></p>
+      <div class="actions">
+        <button class="button primary" type="submit" value="add" disabled>Add</button>
+        <button class="button" type="submit" value="close" formnovalidate>Cancel</button>
+      </div>
+    </form>`);
+    const form = $('#add-form'), fields = form.elements, note = $('#add-note'), drop = $('#drop'), input = $('#add-files');
+    const add = form.querySelector('[value=add]'), cancel = form.querySelector('[value=close]');
+
+    const choose = list => {
+      files = [...list];
+      $('#chosen').textContent = files.length ? `${count(files.length, 'file')} chosen: ${files.slice(0, 3).map(f => f.name).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}` : 'Drop pictures here, or';
+      $('#choose').textContent = files.length ? 'Choose others…' : 'Choose pictures…';
+      add.disabled = !files.length; note.textContent = '';
+    };
+    // What the folders of a place already say about their pictures: the starting point for pictures added there.
+    const saidFor = folder => folder.split('/').reduce((said, part, i, parts) => library.folderDetails?.[parts.slice(0, i + 1).join('/')]?.rights || said, 'unknown');
+    let rightsChosen = false;
+    const placeChanged = () => {
+      $('#new-place').hidden = fields.place.value !== '';
+      if (!rightsChosen) fields.rights.value = fields.place.value ? saidFor(fields.place.value) : 'unknown';
+    };
+    fields.rights.addEventListener('change', () => { rightsChosen = true; });
+    const busy = on => {
+      running = on;
+      for (const field of fields) field.disabled = on && field !== cancel;
+      if (!on) add.disabled = !files.length;
+      cancel.textContent = on ? 'Stop' : 'Cancel';
+    };
+    fields.place.addEventListener('change', placeChanged); placeChanged();
+    form.addEventListener('input', () => { if (!running) note.textContent = ''; });   // what was said about the last try no longer holds
+    $('#choose').addEventListener('click', () => input.click());
+    input.addEventListener('change', () => { if (input.files.length) choose(input.files); input.value = ''; });
+    form.addEventListener('dragover', event => { if (!hasFiles(event) || running) return; event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; drop.classList.add('over'); });
+    form.addEventListener('dragleave', event => { if (!form.contains(event.relatedTarget)) drop.classList.remove('over'); });
+    form.addEventListener('drop', event => { drop.classList.remove('over'); if (!hasFiles(event) || running) return; event.preventDefault(); choose(event.dataTransfer.files); });
+    // While files are going in, Escape and "Stop" end the run after the file in hand; they do not cut one in half.
+    dialog.addEventListener('cancel', event => { if (running) { event.preventDefault(); stop = true; } }, { signal: ending.signal });
+    dialog.addEventListener('close', () => { stop = true; ending.abort(); }, { signal: ending.signal });
+
+    form.addEventListener('submit', async event => {
+      if (event.submitter?.value !== 'add') { if (running) { event.preventDefault(); stop = true; note.textContent = 'Stopping after this one…'; } return; }
+      event.preventDefault();
+      if (running || !files.length) return;
+      const folder = (fields.place.value || fields.folder.value).trim(), source = fields.source.value.trim(), rights = fields.rights.value;
+      if (!folder) { note.textContent = 'Give the new set a name.'; fields.folder.focus(); return; }
+      busy(true); stop = false;
+      const result = { added: 0, same: 0, refused: [], unnoted: 0, folder: '', trouble: '', tried: 0 };
+      for (const file of files) {
+        if (stop) break;
+        note.textContent = `Adding ${result.tried + 1} of ${files.length}…`;
+        let bytes, answer;
+        if (file.size > limit) { result.tried++; result.refused.push({ name: file.name, why: `larger than ${Math.round(limit / 1048576)} MB` }); continue; }
+        try { bytes = await file.arrayBuffer(); }
+        catch { result.tried++; result.refused.push({ name: file.name, why: 'it could not be opened (a folder cannot be added: open it and choose the pictures inside)' }); continue; }
+        try { answer = await api('/pictures?' + new URLSearchParams({ folder, name: file.name, source, rights }), { method: 'POST', bytes }); }
+        catch (error) { result.trouble = error.message; break; }
+        if (answer.status === 'unusable') { result.trouble = answer.why; result.unusable = true; break; }
+        result.tried++;
+        if (answer.status === 'added') { result.added++; result.folder = answer.folder; if (answer.noted === false) result.unnoted++; }
+        else if (answer.status === 'same') { result.same++; result.folder ||= answer.folder; }
+        else result.refused.push({ name: file.name, why: answer.why || 'it was not taken' });
+      }
+      // The place itself cannot be used, and nothing has gone in: back to the form, to put it right.
+      if (result.unusable && !result.tried && dialog.open) {
+        busy(false); note.textContent = result.trouble;
+        if (!fields.place.value) fields.folder.focus();
+        return;
+      }
+      await finish(result, files.length - result.tried, { folder, source });
+    });
+
+    /** Reads the library again so the new pictures show, then says what happened. */
+    async function finish(result, left, asked) {
+      const place = result.folder || asked.folder;
+      if (result.added) {
+        keep.write('add', { place, sources: [...new Set([asked.source, ...sources].filter(text => text && text !== 'Pinterest'))].slice(0, 5) });
+        try {
+          await api('/rescan', { method: 'POST', body: {} });
+          library = await api('/library');
+          if (isCurrent()) { open = place.split('/')[0]; shown = []; frame(); }
+        } catch (error) { result.trouble ||= error.message; }
+      }
+      const head = result.added ? `${count(result.added, 'picture')} added to “${place}”` : 'No pictures were added';
+      if (!dialog.open || !form.isConnected) { toast(`${head}.`); return; }
+      const one = result.same === 1, lines = [];
+      if (result.same) lines.push(`<li>${count(result.same, 'picture')} ${one ? 'was' : 'were'} already there, and ${one ? 'was' : 'were'} left as ${one ? 'it is' : 'they are'}.</li>`);
+      if (result.refused.length) lines.push(`<li>${count(result.refused.length, 'file')} could not be added:<ul>${result.refused.slice(0, REFUSALS_SHOWN).map(r => `<li><code>${escape(r.name)}</code>: ${escape(r.why)}</li>`).join('')}${result.refused.length > REFUSALS_SHOWN ? `<li>and ${result.refused.length - REFUSALS_SHOWN} more</li>` : ''}</ul></li>`);
+      if (result.unnoted) lines.push(`<li>Where they came from could not be written down for ${count(result.unnoted, 'picture')}. You can write it on the picture’s own details.</li>`);
+      if (result.trouble) lines.push(`<li>${escape(result.trouble)}</li>`);
+      if (left > 0) lines.push(`<li>${count(left, 'file')} ${left === 1 ? 'was' : 'were'} not tried.</li>`);
+      form.innerHTML = `<h2 id="dialog-title">${escape(head)}</h2>
+        ${lines.length ? `<ul class="add-result">${lines.join('')}</ul>` : ''}
+        ${result.added ? '<p class="quiet">Your own files are still where they were. These are copies.</p>' : ''}
+        <div class="actions">
+          <button class="button primary" type="submit" value="close">Done</button>
+          <button class="button" type="button" id="add-more">Add more</button>
+        </div>`;
+      running = false;
+      form.querySelector('[value=close]').focus();
+      $('#add-more').addEventListener('click', () => { ending.abort(); addPictures().catch(error => toast(error.message)); });
+    }
+
+    if (first.length) choose(first);
+    await closed;
+  }
+
+  // Picture files let go anywhere on this page open the same form, already holding them.
+  main.addEventListener('dragover', event => { if (library.canEdit && hasFiles(event)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } });
+  main.addEventListener('drop', event => {
+    if (!library.canEdit || !hasFiles(event)) return;
+    event.preventDefault();
+    addPictures(event.dataTransfer.files).catch(error => toast(error.message));
+  });
+
   main.addEventListener('click', async event => {
     const set = event.target.closest('.set'), tile = event.target.closest('[data-picture]'), folder = event.target.closest('[data-folder]');
     try {
       if (set) await showSet(set.dataset.set);
+      else if (event.target.id === 'add') await addPictures();
       else if (tile) await editDetails({ picture: shown.find(p => p.id === tile.dataset.picture) });
       else if (folder) await editDetails({ folder: folder.dataset.folder });
       else if (event.target.id === 'more') await more();

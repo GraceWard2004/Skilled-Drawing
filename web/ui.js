@@ -6,12 +6,16 @@ export const $$ = (selector, root = document) => [...root.querySelectorAll(selec
 /** Text made safe to place inside HTML. Everything that comes from a file name or from typed details goes through this. */
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** Asks the server. Resolves with the answer; rejects with an Error whose message is the server's own plain sentence. */
-export async function api(path, { method = 'GET', body } = {}) {
+/**
+ * Asks the server. Resolves with the answer; rejects with an Error whose message is the server's own plain sentence.
+ * `body` is sent as JSON; `bytes` (a file's contents) are sent as they are.
+ */
+export async function api(path, { method = 'GET', body, bytes } = {}) {
   let response;
   try {
-    response = await fetch('/api' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
-  } catch { throw new Error('The app on your computer is not answering. Is its window still open?'); }
+    response = await fetch('/api' + path, bytes ? { method, headers: { 'Content-Type': 'application/octet-stream' }, body: bytes }
+      : { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  } catch { throw Object.assign(new Error('The app on your computer is not answering. Is its window still open?'), { unreachable: true }); }
   let data;
   try { data = await response.json(); } catch { throw new Error('The answer did not arrive in full. Try again.'); }
   if (!response.ok) throw Object.assign(new Error(data.error || 'That did not work. Try again.'), { status: response.status });
