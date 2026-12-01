@@ -3,7 +3,7 @@
 // Everything is worked out in this browser from the picture itself (at a working size of 640 pixels on the long
 // side). Nothing is sent anywhere. The value groups and the lines come from core/form-engine.js, the mixing
 // suggestion from core/pigments.js, which says plainly that it is a rough model and not a measured match.
-import { $, $$, api, escape, keep, pictureUrl, pictureAlt } from '../ui.js';
+import { $, $$, api, escape, keep, pictureSrc, pictureAlt, creditHtml, fromElsewhere } from '../ui.js';
 import * as F from '../core/form-engine.js';
 import { PIGMENTS, suggestMix } from '../core/pigments.js';
 import { analysisSize, sampleColour, valueOf, describeColour, mainColours, wholeParts, paintGroups, spreadTones, groupShares, greyOf } from '../core/study.js';
@@ -85,7 +85,10 @@ export async function mount(main, { route, isCurrent }) {
   try {
     picture = await api('/pictures/' + encodeURIComponent(route.rest));
     if (!isCurrent()) return;
-    const image = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('This picture could not be opened.')); i.src = pictureUrl(picture.id); });
+    const image = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('This picture could not be opened.'));
+      // A picture shown from another site is asked for so that its pixels may be read here (Unsplash allows it).
+      if (fromElsewhere(picture)) i.crossOrigin = 'anonymous';
+      i.src = pictureSrc(picture); });
     if (!isCurrent()) return;
     // What is shown: at most 1600 pixels on the long side. What is measured: at most 640.
     const shown = analysisSize(image.naturalWidth, image.naturalHeight, 1600), work = analysisSize(image.naturalWidth, image.naturalHeight, 640);
@@ -101,7 +104,8 @@ export async function mount(main, { route, isCurrent }) {
     frame.style.setProperty('--ar', String(image.naturalWidth / image.naturalHeight));
     frame.setAttribute('role', 'img'); frame.setAttribute('aria-label', pictureAlt(picture));
     frame.hidden = false; $('.study-wait', main).hidden = true;
-    $('.study-name', main).textContent = [picture.set, ...picture.tags, picture.name].join(' · ');
+    if (picture.online) $('.study-name', main).innerHTML = `${escape(picture.set)} · ${creditHtml(picture)}`;
+    else $('.study-name', main).textContent = [picture.set, ...picture.tags, picture.name].join(' · ');
   } catch (error) {
     if (!isCurrent()) return;
     $('.study-wait', main).textContent = error.message;

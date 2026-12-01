@@ -35,6 +35,7 @@ export async function mount(main, { isCurrent }) {
 
     <h2>What is kept, and where</h2>
     <p>Your pictures are files in a folder on your computer. The app reads them and never changes, moves or removes one. <b>Add pictures</b> on the <a href="#/library">Library</a> page puts copies of files you choose into that folder; your own files stay where they are. What you write about a picture (where it came from, who made it) is kept beside them in <code>details.json</code>.</p>
+    <p><b>From the internet</b> searches Unsplash (once you add a free key on the <a href="#/library">Library</a> page) or else Openverse for new photographs at every session. Each picture is fetched when it is shown and not kept, and it names its maker. Openverse does not endorse this app. The Unsplash key stays on this computer.</p>
     <p>Your choices, your practice log and the list of pictures you drew lately are kept in this browser, on this device. Nothing is sent anywhere, and there are no accounts.${done.sessions ? ` So far on this device: ${done.sessions} session${done.sessions === 1 ? '' : 's'}, ${done.pictures} picture${done.pictures === 1 ? '' : 's'}, ${escape(spoken(done.seconds))}.` : ''}</p>
 
     <h2>Other people’s pictures</h2>

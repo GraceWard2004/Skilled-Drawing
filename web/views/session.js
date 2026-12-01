@@ -3,7 +3,7 @@
 // Keys: space pause · ← → back and skip · F flip · G grey · B squint (blur) · V values · D grid · I name · T tick
 //       S full screen · Esc finish. On a touch screen a tap on the picture hides and shows the controls, and a
 //       sideways swipe goes back or on.
-import { $, $$, escape, pictureUrl, pictureAlt } from '../ui.js';
+import { $, $$, escape, pictureSrc, pictureAlt, creditHtml } from '../ui.js';
 import { prefs, savePrefs, recordSession, live } from '../state.js';
 import { clock, spoken, gridLines, GRIDS } from '../core/session-core.js';
 
@@ -25,6 +25,7 @@ export async function mount(main, { isCurrent }) {
   main.innerHTML = `<div class="stage" data-ground="${escape(prefs.ground)}" role="region" aria-label="Drawing session" tabindex="-1">
     <div class="stage-top">
       <span class="stage-count"></span>
+      <span class="stage-credit" hidden></span>
       <span class="stage-clock" role="timer" aria-live="off"><span class="stage-paused" hidden>Paused</span><span class="stage-time">0:00</span></span>
     </div>
     <div class="stage-progress" aria-hidden="true"><i></i></div>
@@ -93,7 +94,11 @@ export async function mount(main, { isCurrent }) {
     button('grid').textContent = grid.id === 'off' ? 'Grid' : grid.label;
     button('grid').setAttribute('aria-label', `Grid: ${grid.label.toLowerCase()} (D)`);
 
-    const caption = $('.stage-caption', stage), p = picture();
+    const caption = $('.stage-caption', stage), p = picture(), credit = $('.stage-credit', stage);
+    // A picture from the internet always names its maker and where it is from (its source asks for that).
+    const said = creditHtml(p);
+    if (credit.dataset.for !== p?.id) { credit.innerHTML = said; credit.dataset.for = p?.id || ''; }
+    credit.hidden = !said;
     caption.hidden = !tools.info || !p;
     if (p) caption.textContent = [p.set, ...p.tags, p.name].join(' · ') + (p.credit ? ` · ${p.credit}` : '');
     button('info').setAttribute('aria-pressed', String(tools.info));
@@ -137,7 +142,7 @@ export async function mount(main, { isCurrent }) {
   }
 
   /* ---------- moving through the pictures ---------- */
-  const load = p => new Promise(done => { const probe = new Image(); probe.onload = () => done(true); probe.onerror = () => done(false); probe.src = pictureUrl(p.id); });
+  const load = p => new Promise(done => { const probe = new Image(); probe.onload = () => done(true); probe.onerror = () => done(false); probe.src = pictureSrc(p); });
 
   async function show(index, { keepTime = false } = {}) {
     const mine = ++turn;
@@ -153,7 +158,7 @@ export async function mount(main, { isCurrent }) {
       session.pictures.splice(session.index, 1); session.steps.splice(session.index, 1); session.drawn.splice(session.index, 1);
       return session.steps.length ? show(Math.min(session.index, session.steps.length - 1)) : finish();
     }
-    img.src = pictureUrl(p.id);
+    img.src = pictureSrc(p);
     img.alt = `${pictureAlt(p)}. Picture ${session.index + 1} of ${session.steps.length}.`;
     frame.style.setProperty('--ar', String(p.width / p.height));
     frame.hidden = false; wait.hidden = true;

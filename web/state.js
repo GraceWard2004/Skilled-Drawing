@@ -4,7 +4,9 @@ import { keep } from './ui.js';
 import { readLog, addSession, rememberDrawn, dayKey } from './core/session-core.js';
 
 const DEFAULTS = {
+  from: 'library',     // where pictures come from: 'library' (your own) or 'online' (searched on the internet)
   sets: [],            // chosen sets; empty means every set
+  onlineSets: [],      // chosen categories from the internet; empty means all of them
   tags: [],            // chosen tags inside the chosen set
   rhythm: 'gesture',   // a preset id, or 'custom'
   customSeconds: 90,

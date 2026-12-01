@@ -1,5 +1,5 @@
 // The sheet at the end of a session: what was drawn and for how long, and where to go next.
-import { $, escape, pictureUrl, pictureAlt } from '../ui.js';
+import { $, escape, pictureSrc, pictureAlt, creditHtml } from '../ui.js';
 import { practiceLog, live } from '../state.js';
 import { spoken, logLine, dayKey } from '../core/session-core.js';
 
@@ -25,9 +25,10 @@ export async function mount(main) {
     </div>
     <ul class="sheet-grid">${drawn.map(d => `
       <li class="sheet-item">
-        <a class="sheet-picture" href="#/study/${encodeURIComponent(d.picture.id)}?from=done"><img src="${pictureUrl(d.picture.id)}" alt="${escape(pictureAlt(d.picture))}" loading="lazy" width="${d.picture.width}" height="${d.picture.height}"></a>
+        <a class="sheet-picture" href="#/study/${encodeURIComponent(d.picture.id)}?from=done"><img src="${escape(pictureSrc(d.picture))}" alt="${escape(pictureAlt(d.picture))}" loading="lazy" width="${d.picture.width}" height="${d.picture.height}"></a>
         <span class="sheet-time">${escape(spoken(d.seconds))}</span>
         <a class="text-link" href="#/study/${encodeURIComponent(d.picture.id)}?from=done">Study</a>
+        ${d.picture.online ? `<span class="sheet-credit">${creditHtml(d.picture)}</span>` : ''}
       </li>`).join('')}
     </ul>
   </section>`;

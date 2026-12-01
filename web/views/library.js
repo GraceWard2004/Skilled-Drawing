@@ -9,7 +9,7 @@ const hasFiles = event => [...(event.dataTransfer?.types || [])].includes('Files
 
 export async function mount(main, { isCurrent }) {
   main.innerHTML = '<section class="page library"><p class="loading">Reading your library…</p></section>';
-  let library = await api('/library');
+  let [library, online] = await Promise.all([api('/library'), api('/online').catch(() => null)]);
   if (!isCurrent()) return;
   let open = null, shown = [], total = 0;
 
@@ -31,6 +31,7 @@ export async function mount(main, { isCurrent }) {
         <p class="quiet">Pictures are added on the computer that holds the library.</p>`}
         ${library.problemCount ? `<details class="problems"><summary>${count(library.problemCount, 'file')} could not be read</summary><ul>${library.problems.map(p => `<li><code>${escape(p.file)}</code>: ${escape(p.why)}</li>`).join('')}</ul></details>` : ''}
       </div>
+      ${online ? onlineCard() : ''}
       ${library.total ? `<div class="card rights">
         <h2>May they be shown to other people?</h2>
         <p>For your own practice any picture will do. For an app that other people use, each picture needs to be yours, licensed to you, or openly licensed. ${settled === library.total ? 'Every picture here is settled.' : `<b>${count(library.total - settled, 'picture')}</b> ${library.total - settled === 1 ? 'is' : 'are'} not settled yet.`}</p>
@@ -47,6 +48,44 @@ export async function mount(main, { isCurrent }) {
       <div id="set-view"></div>` : ''}
     </section>`;
     if (open && library.sets.some(s => s.id === open)) showSet(open, true);
+  }
+
+  /** Pictures from the internet: where they come from now, and (on this computer) the Unsplash key. */
+  function onlineCard() {
+    const u = online.unsplash;
+    return `<div class="card online-card" id="online-card">
+      <h2>Pictures from the internet</h2>
+      <p>On the Draw page, <b>From the internet</b> searches for new photographs at every session, so they never run out. Nothing is downloaded in bulk: each picture is fetched when it is shown, and named with its maker.</p>
+      <p id="online-now">${u.ready ? `They come from <b>Unsplash</b>${u.from === 'start' ? ' (a key given when the app was started)' : ''}.`
+        : 'They come from <b>Openverse</b> (free, no sign-up, results are mixed). Openverse does not endorse this app. For better photographs, add an Unsplash key.'}</p>
+      ${online.canEdit && u.ready && u.from !== 'start' ? '<p class="buttons"><button class="button" type="button" id="unsplash-remove">Take the key away</button></p>' : ''}
+      ${online.canEdit && u.from !== 'start' ? `<details class="unsplash-steps"${u.ready ? '' : ' open'}><summary>${u.ready ? 'Change the Unsplash key' : 'Switch on Unsplash (a free key)'}</summary>
+        <ol class="plain-steps">
+          <li>Open <a class="text-link" href="https://unsplash.com/join" target="_blank" rel="noopener noreferrer">unsplash.com/join</a> and make a free account, or log in.</li>
+          <li>Open <a class="text-link" href="https://unsplash.com/oauth/applications" target="_blank" rel="noopener noreferrer">unsplash.com/oauth/applications</a> and press <b>New Application</b>. Tick the boxes to accept Unsplash’s API rules.</li>
+          <li>Give it a name and a line about it, for example <i>Drawing practice</i> and <i>Timed drawing practice for my own use</i>. (Unsplash does not allow its own name in it.) Create it.</li>
+          <li>On its page, under <b>Keys</b>, copy the <b>Access Key</b> (not the Secret key) and paste it here.</li>
+        </ol>
+        <form class="unsplash-form" id="unsplash-form" novalidate>
+          <label class="field">Unsplash Access Key<input name="key" autocomplete="off" spellcheck="false" placeholder="${u.ready ? 'A key ending in …' + escape(u.ending) + ' is kept' : 'Paste the Access Key here'}"></label>
+          <p class="buttons"><button class="button primary" type="submit">Save the key</button></p>
+          <p class="form-note" id="unsplash-note" role="status"></p>
+        </form>
+        <p class="quiet">The key stays on this computer. Free keys may ask Unsplash 50 times an hour, plenty for drawing: each search brings up to 30 pictures.</p>
+      </details>` : ''}
+    </div>`;
+  }
+
+  async function saveKey(key) {
+    const note = $('#unsplash-note', main);
+    note.textContent = key ? 'Asking Unsplash…' : 'Taking the key away…';
+    try {
+      const answer = await api('/online/key', { method: 'PUT', body: { key } });
+      online = { ...answer, canEdit: online.canEdit };
+      if (!isCurrent()) return;
+      frame();
+      toast(key ? 'Unsplash is on.' : 'The key is gone. Pictures come from Openverse.');
+    } catch (error) { note.textContent = error.message; }
   }
 
   async function showSet(id, keep = false) {
@@ -266,6 +305,14 @@ export async function mount(main, { isCurrent }) {
     addPictures(event.dataTransfer.files).catch(error => toast(error.message));
   });
 
+  main.addEventListener('submit', event => {
+    if (event.target.id !== 'unsplash-form') return;
+    event.preventDefault();
+    const key = event.target.elements.key.value.trim();
+    if (!key) { $('#unsplash-note', main).textContent = 'Paste the Access Key first.'; return; }
+    saveKey(key);
+  });
+
   main.addEventListener('click', async event => {
     const set = event.target.closest('.set'), tile = event.target.closest('[data-picture]'), folder = event.target.closest('[data-folder]');
     try {
@@ -274,6 +321,7 @@ export async function mount(main, { isCurrent }) {
       else if (tile) await editDetails({ picture: shown.find(p => p.id === tile.dataset.picture) });
       else if (folder) await editDetails({ folder: folder.dataset.folder });
       else if (event.target.id === 'more') await more();
+      else if (event.target.id === 'unsplash-remove') await saveKey('');
       else if (event.target.id === 'open-folder') {
         const answer = await api('/open-folder', { method: 'POST', body: {} });
         $('#rescan-note', main).textContent = answer.opened ? 'The folder opens in a window of its own.' : `It could not be opened from here. The folder is ${answer.folder}`;

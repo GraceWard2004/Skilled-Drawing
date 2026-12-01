@@ -10,6 +10,7 @@
 // Pictures in this app's own "library" folder (apart from the starter set) are copied into it once, at each start.
 // LIBRARY_DIR=<folder> uses pictures from another folder.
 import { spawn } from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
 import { bringIn, homeLibrary, prepareLibrary } from './home.mjs';
 import { createApp, localAddresses, ROOT, VERSION } from './server.mjs';
@@ -49,7 +50,9 @@ if (libraryDir !== path.resolve(ownFolder)) {
   if (brought.failed) console.log(`\n${brought.failed.toLocaleString('en')} file${brought.failed === 1 ? '' : 's'} in ${ownFolder} could not be copied into your library.`);
 }
 
-const app = createApp({ libraryDir, dataDir, hosts: addresses, notices, log: line => console.log(line) });
+// The Unsplash key for pictures from the internet is kept beside the user's own folder, so newer copies find it too.
+const settingsFile = path.resolve(process.env.SETTINGS_FILE || path.join(os.homedir(), '.skilled-drawing', 'settings.json'));
+const app = createApp({ libraryDir, dataDir, hosts: addresses, notices, settingsFile, unsplashKey: process.env.UNSPLASH_ACCESS_KEY || '', log: line => console.log(line) });
 
 // The wanted port may be taken (often by an earlier window of this app that is still open): try the next few.
 let port = 0;

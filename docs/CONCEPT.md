@@ -64,6 +64,12 @@ ways out, put to the owner and **not yet chosen**:
   pictures whose makers said yes in writing, public domain and open licences.
 - **C. Both:** A, plus a small shared starter set built as in B. (Recommended to the owner.)
 
+On 1 December 2026 the owner asked for "an endless supply from the internet", without a huge download, from
+searches, so that people "never run out". That is built in 0.4: categories searched on Openverse and Unsplash,
+one picture at a time, each credited. Those pictures may be shown to other people (their licences allow it, with
+credit), so they are one answer to B for the website, without a library to host. A, B or C has still not been
+chosen in so many words.
+
 ## Open questions for the owner
 
 These decide what gets built next. None of them has been answered for you.

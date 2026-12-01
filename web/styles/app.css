@@ -64,6 +64,13 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--gap-5)); margin: var
 .set-cover.mosaic img { min-height: 0; }
 .notice { border-left: 4px solid var(--warn); background: var(--surface); padding: var(--gap-3) var(--gap-4); border-radius: var(--radius-s); }
 .field-link { margin: 0 0 var(--gap-2); font-size: 0.92rem; }
+.online-choice { margin-top: var(--gap-4); display: grid; gap: var(--gap-2); }
+.online-head { margin: 0; }
+.online-choice .chips { display: flex; flex-wrap: wrap; gap: var(--gap-2); }
+.sheet-credit { display: block; font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
+.sheet-credit a, .study-name a, .online-card a { color: inherit; text-underline-offset: 2px; }
+.unsplash-steps summary { cursor: pointer; font-weight: 600; margin-bottom: var(--gap-2); }
+.unsplash-form .field input { font-family: ui-monospace, monospace; }
 .set-name { font-weight: 650; overflow-wrap: anywhere; }
 .set-count { color: var(--muted); font-size: 0.88rem; }
 

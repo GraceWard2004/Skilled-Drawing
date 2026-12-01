@@ -80,6 +80,49 @@ Your old folder stays as it was. (Pasting straight into the library folder, thro
 the Library page, works too; then press **Look for new pictures**.)
 - HEIC photographs straight from an iPhone are not read. Save them as JPEG first.
 
+## Pictures from the internet
+
+On the **Draw** page, under **From the internet**, choose a category (Portrait, Figure, Action, Hands, Animals,
+Landscape, Objects) or **Random** for all of them. Each session searches the internet for new photographs, so they
+never run out:
+
+- Nothing is downloaded in bulk. Each picture is fetched when it is its turn, and not kept.
+- A picture you have drawn does not come back: this device remembers which ones you had.
+- Each picture names its maker and where it is from, on the drawing screen, the end sheet and the study page. The
+  study tools work on them too.
+- They are searched with a handful of words for each category ("ballet dancer", "martial arts", "horse riding" for
+  Action, and so on), on result pages chosen at random.
+
+Where they come from:
+
+- **Openverse**, until you add an Unsplash key. Free, no sign-up. Openly licensed pictures, from photograph sites
+  only (Flickr, StockSnap, the WordPress photo directory, Nappy), no museums or archives, nothing marked as mature,
+  and only licences that allow use in an app and changes. The results are mixed, and without a key Openverse pages
+  through at most 240 results a search and does not answer if asked too often. Openverse does not endorse this app.
+- **Unsplash**, once you add a free key. Millions of photographs, most of them very good. Unsplash's rules: the
+  photographs are shown from Unsplash itself (that is why nothing is downloaded), and each names its photographer
+  with a link. A free key may ask 50 times an hour; each search brings up to 30 pictures, which the app keeps in
+  memory for the next sessions, so an hour of drawing needs only a few.
+
+### Switching on Unsplash (a free key)
+
+This needs a free Unsplash account, which only you can make.
+
+1. Open [unsplash.com/join](https://unsplash.com/join) and make a free account, or log in.
+2. Open [unsplash.com/oauth/applications](https://unsplash.com/oauth/applications) and press **New Application**.
+   Tick the boxes to accept Unsplash's API rules.
+3. Give it a name and a line about it, for example *Drawing practice* and *Timed drawing practice for my own use*.
+   (Unsplash does not allow its own name in it.) Create it.
+4. On its page, under **Keys**, copy the **Access Key** (not the Secret key).
+5. In Skilled Drawing, open **Library**, find **Pictures from the internet**, paste the key and press **Save the key**.
+   The app asks Unsplash once to check it.
+
+The key is kept on this computer, in `.skilled-drawing\settings.json` in your user folder, so newer copies of the
+app find it too. It is never in the app's pages or on GitHub. **Take the key away** removes it.
+
+For a website or app that other people use, Unsplash must approve a higher limit (1,000 an hour) after looking at
+the app, and its rules forbid apps that copy Unsplash itself (wallpaper apps, for example).
+
 ## Pictures from Pinterest
 
 **Save each pin with Pinterest's own *Download image*, then add the saved files with *Add pictures*.** The app
@@ -223,4 +266,6 @@ who gives it.
   the computer is a decision of its own.
 - **Adding a whole folder at once**, keeping its inner folders. Files are chosen; folders are not walked.
 - **Finding the same picture twice** across the library. It is recognised only inside the folder it is added to.
-- **Fetching pictures from other sites.** Not built, on purpose: see above.
+- **Collecting pins from Pinterest.** Not built, on purpose: see above. (Pictures from the internet come from
+  Openverse and Unsplash, whose rules allow it.)
+- **Your own search words** for the categories from the internet. They are fixed in the app for now.

@@ -42,8 +42,26 @@ export function toast(message) {
 /** The address of a picture file. */
 export const pictureUrl = id => '/pictures/' + encodeURIComponent(id);
 
-/** What a screen reader says for a picture: the app has no title for it beyond its place and file name. */
-export const pictureAlt = picture => `${[picture.set, ...(picture.tags || [])].join(', ')}: ${picture.name}`;
+/** Where a picture is shown from: its file in the library, or for a picture from the internet the address it came with. */
+export const pictureSrc = picture => picture.src || pictureUrl(picture.id);
+
+/** A picture shown from another site (Unsplash): the study tools must ask for it in the way that lets them read it. */
+export const fromElsewhere = picture => /^https?:\/\//.test(picture?.src || '');
+
+/** What a screen reader says for a picture: its place and file name, or for one from the internet its title and maker. */
+export const pictureAlt = picture => picture.online ? `${picture.set}: ${picture.name}, by ${picture.credit}`
+  : `${[picture.set, ...(picture.tags || [])].join(', ')}: ${picture.name}`;
+
+/**
+ * The credit a picture from the internet carries wherever it is shown, as its source asks: Unsplash wants the
+ * photographer and Unsplash named, with links; Openverse's pictures name the work, its maker and its licence.
+ */
+export function creditHtml(picture) {
+  if (!picture?.online) return '';
+  const link = (href, text) => (/^https?:\/\//.test(href || '') ? `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(text)}</a>` : escape(text));
+  if (picture.provider === 'Unsplash') return `Photo by ${link(picture.creditUrl, picture.credit)} on ${link(picture.providerUrl, 'Unsplash')}`;
+  return `${link(picture.sourceUrl, '“' + picture.name + '”')} by ${link(picture.creditUrl, picture.credit)}, ${link(picture.licenceUrl, picture.licence)}, via ${link(picture.providerUrl, 'Openverse')}`;
+}
 
 export const RIGHTS_LABEL = {
   own: 'My own picture',

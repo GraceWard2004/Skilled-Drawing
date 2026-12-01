@@ -35,6 +35,11 @@ rules again as they stand that day.
 - The library lives in `Skilled Drawing library` in the user's own folder (`server/home.mjs`), not in the app's
   folder; the repository's `library/` holds only the starter set that is copied there the first time.
 - Paths inside the library always use forward slashes (the owner is on Windows; the checks also run there).
+- Pictures from the internet (`server/online.mjs`): Unsplash's are shown from Unsplash's own addresses (its rule:
+  never stored or passed through), each picture is credited wherever it appears, Openverse is asked for photograph
+  sites only (no museums: the owner's rule) and licences that allow changes, and requests carry no name, address or
+  project. The Unsplash key lives in the user's folder (`.skilled-drawing/settings.json`), never in the repository
+  or a page.
 - The app never changes, moves, renames or removes a picture that is in the library. `addPicture` only ever writes
   a new file under a name that was free. Keep both true.
 - The site's content policy allows no inline styles or scripts: set styles through classes or `style.setProperty`.

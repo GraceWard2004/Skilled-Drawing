@@ -10,6 +10,9 @@
 .stage-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gap-4); padding: max(var(--gap-2), env(safe-area-inset-top)) max(var(--gap-4), env(safe-area-inset-right)) var(--gap-1) max(var(--gap-4), env(safe-area-inset-left)); }
 .stage-count { color: var(--dim); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .stage-clock { display: inline-flex; align-items: baseline; gap: var(--gap-3); }
+/* A picture from the internet names its maker; small, and always there (its source asks for it). */
+.stage-credit { flex: 1; min-width: 0; text-align: center; color: var(--dim); font-size: 0.78rem; line-height: 1.3; overflow-wrap: anywhere; }
+.stage-credit a { color: inherit; text-underline-offset: 2px; }
 .stage-time { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.2rem); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .stage-paused { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
 .stage-progress { height: 3px; background: rgb(127 127 127 / 35%); }

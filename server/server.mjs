@@ -11,6 +11,10 @@
 //   PUT  /api/details             write where a picture (or a folder of them) came from   — this computer only
 //   POST /api/rescan              look at the library folder again                         — this computer only
 //   POST /api/open-folder         open the library folder in File Explorer (or Finder)       — this computer only
+//   GET  /api/online              the categories of pictures from the internet, and where they come from
+//   POST /api/online/session      choose pictures from the internet for a drawing session
+//   PUT  /api/online/key          keep (or take away) the owner's Unsplash key               — this computer only
+//   GET  /online/<id>             an Openverse picture, passed through (so the study tools can read it)
 //   GET  /pictures/<id>           the picture file itself
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -20,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scanLibrary, saveDetails, summarise, detailsFor, folderDetails, addPicture, Unusable, RIGHTS, PUBLISHABLE } from './library.mjs';
 import { pickPictures, LIMITS } from '../web/core/session-core.js';
+import { createOnline, isOnlineId, OnlineTrouble } from './online.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(here, '..');
@@ -29,7 +34,8 @@ const STATIC_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.js', 'text/javascript; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
   ['.svg', 'image/svg+xml'], ['.png', 'image/png'], ['.ico', 'image/x-icon'], ['.webmanifest', 'application/manifest+json'],
 ]);
-const CONTENT_POLICY = "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'self'; " +
+// Unsplash's photographs are shown from Unsplash itself (its rules); nothing else from outside is allowed in a page.
+const CONTENT_POLICY = "default-src 'self'; img-src 'self' blob: data: https://images.unsplash.com; style-src 'self'; script-src 'self'; connect-src 'self'; " +
   "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
 const BODY_LIMIT = 256 * 1024;
@@ -72,11 +78,17 @@ export function localAddresses() {
  * @param {string[]} [options.hosts]    extra host names this server answers to (the computer's Wi-Fi addresses)
  * @param {string[]} [options.notices]  sentences for the owner about the library, shown on its pages (this computer only)
  * @param {(dir:string)=>Promise<boolean>} [options.openFolder] opens the library folder for the owner
+ * @param {string} [options.settingsFile] where the owner's Unsplash key is kept
+ * @param {typeof fetch} [options.fetch] how the internet is asked (the checks give a stand-in)
+ * @param {string} [options.unsplashKey] a key given at the start (UNSPLASH_ACCESS_KEY), never written anywhere
  * @param {number} [options.addLimit]   the largest picture file "Add pictures" takes, in bytes
  */
 export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'web'), hosts = [], addLimit = ADD_LIMIT, log = () => {},
-  notices = [], openFolder = openInFileManager } = {}) {
+  notices = [], openFolder = openInFileManager, settingsFile, fetch: fetchOnline = globalThis.fetch, unsplashKey = '' } = {}) {
   libraryDir = path.resolve(libraryDir); dataDir = path.resolve(dataDir); webDir = path.resolve(webDir);
+  const online = createOnline({ settingsFile: path.resolve(settingsFile || path.join(dataDir, 'settings.json')), fetch: fetchOnline, envKey: unsplashKey, log });
+  /** The internet's troubles, told to the owner as the sentences they are. */
+  const fromOnline = async work => { try { return await work(); } catch (error) { if (error instanceof OnlineTrouble) refuse(error.status, error.message); throw error; } };
   const allowedHosts = new Set(['localhost', '127.0.0.1', '[::1]', ...hosts.map(h => h.toLowerCase())]);
   const cacheFile = path.join(dataDir, 'library-cache.json');
   let library = { pictures: [], byId: new Map(), summary: summarise([]), problems: [], scannedAt: null, details: null, defaults: {}, pictureNotes: {} }, sizeCache = null, scanning = null;
@@ -164,6 +176,29 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
       const all = matching({ sets: url.searchParams.getAll('set'), tags: url.searchParams.getAll('tag') });
       const offset = Math.max(0, Math.trunc(Number(url.searchParams.get('offset')) || 0)), limit = Math.max(1, Math.min(200, Math.trunc(Number(url.searchParams.get('limit')) || 60)));
       return send(res, 200, { total: all.length, offset, pictures: all.slice(offset, offset + limit).map(p => visible(p, req)) });
+    }
+
+    const elsewhere = /^\/api\/pictures\/([\w-]{6,100})$/.exec(route);
+    if (elsewhere && method === 'GET' && isOnlineId(elsewhere[1])) {
+      return send(res, 200, online.picture(elsewhere[1]) || refuse(404, 'This picture from the internet is not at hand any more. Draw from that category again.'));
+    }
+
+    if (route === '/api/online' && method === 'GET') return send(res, 200, { ...(await online.status()), canEdit: canEdit(req) });
+
+    if (route === '/api/online/session' && method === 'POST') {
+      ownRequest(req);
+      const body = await readJson(req);
+      const seen = Array.isArray(body.seen) ? body.seen.filter(id => typeof id === 'string' && isOnlineId(id)).slice(-5000) : [];
+      const sets = Array.isArray(body.sets) ? body.sets.filter(s => typeof s === 'string') : [];
+      const seed = typeof body.seed === 'string' || typeof body.seed === 'number' ? String(body.seed).slice(0, 80) : String(Date.now());
+      return send(res, 200, await fromOnline(() => online.choose({ sets, count: body.count, seen, seed })));
+    }
+
+    if (route === '/api/online/key' && method === 'PUT') {
+      ownRequest(req);
+      if (!canEdit(req)) refuse(403, 'The Unsplash key can be set on the computer that runs the app.');
+      const body = await readJson(req);
+      return send(res, 200, await fromOnline(() => online.setUnsplashKey(body.key)));
     }
 
     const one = /^\/api\/pictures\/(p[\w-]{6,40})$/.exec(route);
@@ -272,6 +307,9 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
 
     if (route.startsWith('/api/')) return api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return refuse(405, 'Only reading is possible here.');
+
+    const passed = /^\/online\/(openverse-[\w-]{4,80})$/.exec(route);
+    if (passed) return fromOnline(() => online.pipe(passed[1], res));
 
     const picture = /^\/pictures\/(p[\w-]{6,40})$/.exec(route);
     if (picture) {

@@ -22,6 +22,33 @@ const out = path.resolve(process.argv[2] || path.join(ROOT, 'var', 'journey'));
 mkdirSync(out, { recursive: true });
 
 let passed = 0, failed = 0;
+
+/**
+ * A stand-in for the internet: Openverse answers with made-up pictures (made here, plain discs), and Unsplash only
+ * checks a key. Nothing real is asked. Each picture has its own colour, so a new one can be told from the last.
+ */
+const KEY = 'Journey0Key1For2Unsplash3Stand4In5Only6xyz';
+function internet() {
+  let n = 0;
+  return async (address, options = {}) => {
+    const url = new URL(address);
+    if (url.host === 'api.openverse.org') {
+      const results = Array.from({ length: 20 }, () => {
+        const id = `jr-${String(++n).padStart(5, '0')}`;
+        return { id, title: `Made-up ${url.searchParams.get('q')} ${n}`, creator: 'A Made-up Maker', creator_url: 'https://www.flickr.com/people/made-up', url: `https://pictures.example/${id}.png`,
+          width: 300, height: 400, license: 'by', license_version: '2.0', license_url: 'https://creativecommons.org/licenses/by/2.0/', foreign_landing_url: `https://www.flickr.com/photos/made-up/${n}` };
+      });
+      return Response.json({ result_count: 240, page_count: 12, results });
+    }
+    if (url.host === 'pictures.example') {
+      const k = Number(url.pathname.replace(/\D/g, '')) || 1, colour = [(k * 53) % 200 + 30, (k * 97) % 200 + 30, (k * 31) % 200 + 30];
+      const bytes = picture(300, 400, (x, y) => (Math.hypot(x - 150, y - 200) < 110 ? colour : [230, 226, 220]));
+      return new Response(bytes, { headers: { 'content-type': 'image/png', 'content-length': String(bytes.length) } });
+    }
+    if (url.host === 'api.unsplash.com') return options.headers?.Authorization === `Client-ID ${KEY}` ? Response.json({ total: 0, total_pages: 0, results: [] }) : new Response('{}', { status: 401 });
+    throw new TypeError('fetch failed');
+  };
+}
 const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !detail ? '' : '  — ' + String(detail).slice(0, 400)}`); };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -35,7 +62,8 @@ async function run(label, viewport, extra) {
   // A folder note that names one picture's pin, as a sorted Pinterest board carries (made up: no pin is fetched).
   writeFileSync(path.join(library, 'Second set', '_folder.json'), JSON.stringify({ pictures: { 'plain 2.png': { source: 'https://www.pinterest.com/pin/123/', notes: 'Pin title: a made-up pin' } } }));
   const opened = [], notices = ['4 pictures that came with this copy of the app were copied into your library.'];
-  const app = createApp({ libraryDir: library, dataDir: path.join(work, 'data'), notices, openFolder: async dir => { opened.push(dir); return true; } });
+  const app = createApp({ libraryDir: library, dataDir: path.join(work, 'data'), notices, openFolder: async dir => { opened.push(dir); return true; },
+    settingsFile: path.join(work, 'settings.json'), fetch: internet() });
   const port = await app.listen(0), base = `http://127.0.0.1:${port}`;
 
   const browser = await playwright[engine].launch(), context = await browser.newContext({ viewport, ...extra }), page = await context.newPage(), troubles = [];
@@ -58,13 +86,13 @@ async function run(label, viewport, extra) {
     check(`${label}: start: Random is chosen when nothing else is, and mixes every set`, await pressed('[data-random]') === 'true'
       && /^Random: 19 pictures from every set, mixed\./.test(await text('#match')) && await page.locator('[data-random] .mosaic img').count() === 2, await text('#match'));
     check(`${label}: start: a sentence about the library is shown`, /came with this copy of the app/.test(await text('.notice')));
-    await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.chip');
+    await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.chip[data-tag]');
     check(`${label}: start: choosing a set lets go of Random`, await pressed('[data-random]') === 'false' && await pressed('.set[data-set="Basic forms"]') === 'true');
     await press('[data-random]'); await page.waitForFunction(() => /^Random/.test(document.querySelector('#match')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
     check(`${label}: start: Random lets go of the sets chosen`, await pressed('[data-random]') === 'true' && await pressed('.set[data-set="Basic forms"]') === 'false'
       && await page.locator('#tags').isHidden() && /^Random: 19/.test(await text('#match')), await text('#match'));
-    await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.chip');
-    check(`${label}: start: one set chosen offers its tags`, await page.locator('.chip').count() === 3);
+    await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.chip[data-tag]');
+    check(`${label}: start: one set chosen offers its tags`, await page.locator('.chip[data-tag]').count() === 3);
     await press('.chip[data-tag="Single forms"]');
     await page.waitForFunction(() => /^7 pictures/.test(document.querySelector('#match')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
     check(`${label}: start: a tag narrows the choice`, /^7 pictures to draw from/.test(await text('#match')), await text('#match'));
@@ -314,6 +342,56 @@ async function run(label, viewport, extra) {
     check(`${label}: about: the keys, the nine paints and what is kept`, await page.locator('.keys dt').count() === 11 && /Titanium white/.test(await text('.about')) && /Nothing is sent anywhere/.test(await text('.about')) && /2 sessions/.test(await text('.about')), '');
     await page.goto(base + '/#/'); await page.waitForSelector('.set');
     check(`${label}: start: the log line is there on coming back, and the last choices are kept`, /Drawn today/.test(await text('.lead')) && await page.getAttribute('.set[data-set="Basic forms"]', 'aria-pressed') === 'true' && await page.inputValue('[name=seconds]') === '10');
+    /* ---------- pictures from the internet (the stand-in above: nothing real is asked) ---------- */
+    check(`${label}: internet: the categories are offered, Random first, nothing chosen from them yet`, await page.locator('[data-online]').count() === 7
+      && await page.getAttribute('[data-online-random]', 'aria-pressed') === 'false' && /from Openverse/.test(await text('.online-head')));
+    await press('[data-online="Hands"]');
+    check(`${label}: internet: choosing Hands lets go of the library’s sets and says what will happen`, await page.getAttribute('[data-online="Hands"]', 'aria-pressed') === 'true'
+      && await page.getAttribute('.set[data-set="Basic forms"]', 'aria-pressed') === 'false' && await page.locator('#tags').isHidden()
+      && /^From the internet: Hands\. New pictures are searched for each session\./.test(await text('#match')), await text('#match'));
+    await shot('13-internet-start');
+    await press('#go'); await page.waitForSelector('.frame:not([hidden])', { timeout: 20000 });
+    await page.waitForFunction(() => { const i = document.querySelector('.frame img'); return i.complete && i.naturalWidth > 0; }, null, { timeout: 10000 }).catch(() => {});
+    const credit = page.locator('.stage-credit');
+    check(`${label}: internet: a picture shows, and names its work, maker and licence, via Openverse`, await loaded() && await credit.isVisible()
+      && /“Made-up .+” by A Made-up Maker, CC BY 2\.0, via Openverse/.test(await credit.innerText())
+      && await page.getAttribute('.stage-credit a[href^="https://www.flickr.com/people"]', 'rel') === 'noopener noreferrer'
+      && /^\/online\/openverse-jr-/.test(await page.getAttribute('.frame img', 'src')), await credit.innerText().catch(() => ''));
+    await shot('14-internet-session');
+    await awake(); if (!(await page.locator('[data-act=study]').isVisible())) await press('[data-act=more]');
+    await press('[data-act=study]'); await page.waitForSelector('.study-frame:not([hidden])', { timeout: 20000 });
+    await page.waitForFunction(() => (document.querySelector('.study-status')?.textContent || '').length > 0, null, { timeout: 15000 }).catch(() => {});
+    const studied = await page.evaluate(() => ({ wait: document.querySelector('.study-wait').hidden, status: document.querySelector('.study-status').textContent,
+      read: (() => { const c = document.querySelector('.study canvas.base'); if (!c?.width) return false; const d = c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data; return d[3] > 0; })() }));
+    check(`${label}: internet: the study tools read the picture, and the credit stays`, /via Openverse/.test(await text('.study-name')) && studied.wait && studied.read && !/could not/.test(studied.status), JSON.stringify(studied));
+    await press('.study-top a'); await page.waitForSelector('.frame:not([hidden])', { timeout: 20000 });
+    await wait(1600);
+    await page.keyboard.press('Escape'); await page.waitForSelector('.sheet', { timeout: 10000 });
+    check(`${label}: internet: the sheet credits each picture drawn`, await page.locator('.sheet-credit').count() === await page.locator('.sheet-item').count() && await page.locator('.sheet-credit').count() > 0);
+    const seen = await page.evaluate(() => JSON.parse(localStorage.getItem('skilled.drawn') || '[]').filter(id => id.startsWith('openverse-')));
+    await page.goto(base + '/'); await page.waitForSelector('[data-online]');
+    await press('#go'); await page.waitForSelector('.frame:not([hidden])', { timeout: 20000 });
+    const nextOne = await page.getAttribute('.frame img', 'src');
+    check(`${label}: internet: the next session brings pictures not drawn before`, seen.length > 0 && !seen.some(id => nextOne.endsWith(id)), `${nextOne} | ${seen.join(',')}`);
+    await page.keyboard.press('Escape'); await page.waitForSelector('.sheet', { timeout: 10000 });
+
+    await page.goto(base + '/#/library'); await page.waitForSelector('#online-card');
+    check(`${label}: internet: the library says where they come from, and how to switch on Unsplash`, /come from Openverse/.test(await text('#online-now')) && /Openverse does not endorse/.test(await text('#online-card'))
+      && await page.locator('#online-card a[href="https://unsplash.com/oauth/applications"]').count() === 1);
+    await press('#unsplash-form button[type=submit]');
+    check(`${label}: internet: saving with no key says what to do`, /Paste the Access Key first/.test(await text('#unsplash-note')));
+    await page.fill('#unsplash-form [name=key]', KEY); await press('#unsplash-form button[type=submit]');
+    await page.waitForFunction(() => /come from Unsplash/.test(document.querySelector('#online-now')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: internet: a key Unsplash accepts switches it on, kept on this computer only`, /come from Unsplash/.test(await text('#online-now'))
+      && JSON.parse(readFileSync(path.join(work, 'settings.json'), 'utf8')).unsplashKey === KEY && !(await page.content()).includes(KEY));
+    await shot('15-internet-library');
+    await press('#unsplash-remove');
+    await page.waitForFunction(() => /come from Openverse/.test(document.querySelector('#online-now')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: internet: the key can be taken away`, /come from Openverse/.test(await text('#online-now')));
+    check(`${label}: internet: no sideways scroll`, await sideways() <= 1);
+    await page.goto(base + '/'); await page.waitForSelector('.set');
+    await press('[data-random]');
+
     check(`${label}: nothing went wrong on the way: no script errors, failed requests or refusals`, troubles.length === 0, troubles.slice(0, 6).join(' | '));
   } catch (error) { check(`${label}: the journey ran to its end`, false, error.stack || error.message); await shot('failed').catch(() => {}); }
   finally { await browser.close(); await app.close(); rmSync(work, { recursive: true, force: true, maxRetries: 5 }); }

@@ -7,8 +7,9 @@ const count = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's
 
 export async function mount(main, { isCurrent }) {
   main.innerHTML = '<section class="page home"><p class="loading">Reading your library…</p></section>';
-  const library = await api('/library');
+  const [library, online] = await Promise.all([api('/library'), api('/online').catch(() => null)]);
   if (!isCurrent()) return;
+  if (!online && prefs.from === 'online') prefs.from = 'library';
 
   if (!library.total) {
     main.innerHTML = `<section class="page narrow">
@@ -59,6 +60,13 @@ export async function mount(main, { isCurrent }) {
           </button>`).join('')}
         </div>
         <div class="tags" id="tags" hidden></div>
+        ${online ? `<div class="online-choice">
+          <p class="online-head"><b>From the internet</b> <span class="quiet">· new photographs every session, never the same twice, from ${escape(online.provider)}</span></p>
+          <div class="chips" role="group" aria-label="Categories from the internet">
+            <button type="button" class="chip" data-online-random aria-pressed="false">Random</button>${online.sets.map(set => `
+            <button type="button" class="chip" data-online="${escape(set.id)}" aria-pressed="false">${escape(set.title)}</button>`).join('')}
+          </div>
+        </div>` : ''}
         <p class="hint" id="match" role="status"></p>
       </fieldset>
       <fieldset class="step">
@@ -97,10 +105,13 @@ export async function mount(main, { isCurrent }) {
 
   let matchTurn = 0, matching = library.total;
   async function paint() {
-    for (const button of $$('.set[data-set]', main)) button.setAttribute('aria-pressed', String(prefs.sets.includes(button.dataset.set)));
-    $('[data-random]', main)?.setAttribute('aria-pressed', String(!prefs.sets.length));
+    const internet = prefs.from === 'online';
+    for (const button of $$('.set[data-set]', main)) button.setAttribute('aria-pressed', String(!internet && prefs.sets.includes(button.dataset.set)));
+    $('[data-random]', main)?.setAttribute('aria-pressed', String(!internet && !prefs.sets.length));
+    for (const chip of $$('[data-online]', main)) chip.setAttribute('aria-pressed', String(internet && prefs.onlineSets.includes(chip.dataset.online)));
+    $('[data-online-random]', main)?.setAttribute('aria-pressed', String(internet && !prefs.onlineSets.length));
     // Tags are offered when one set is chosen, so that the list stays short and means one thing.
-    const only = prefs.sets.length === 1 ? library.sets.find(s => s.id === prefs.sets[0]) : null;
+    const only = !internet && prefs.sets.length === 1 ? library.sets.find(s => s.id === prefs.sets[0]) : null;
     if (only?.tags.length) {
       prefs.tags = prefs.tags.filter(tag => only.tags.some(t => t.name === tag));
       tagsBox.hidden = false;
@@ -109,6 +120,11 @@ export async function mount(main, { isCurrent }) {
 
     const plan = steps();
     $('#sum', main).textContent = `${count(plan.length, 'picture')}, ${spoken(totalSeconds(plan))} in all.`;
+    if (internet) {
+      ++matchTurn;
+      $('#match', main).textContent = `From the internet: ${prefs.onlineSets.length ? prefs.onlineSets.join(', ') : 'every category, mixed'}. New pictures are searched for each session.`;
+      return;
+    }
 
     const mine = ++matchTurn, query = new URLSearchParams({ limit: '1' });
     for (const set of prefs.sets) query.append('set', set);
@@ -121,9 +137,17 @@ export async function mount(main, { isCurrent }) {
   }
 
   main.addEventListener('click', event => {
-    const set = event.target.closest('.set[data-set]'), tag = event.target.closest('.chip');
-    if (event.target.closest('[data-random]')) { prefs.sets = []; prefs.tags = []; savePrefs(); paint(); }
-    if (set) { const id = set.dataset.set; prefs.sets = prefs.sets.includes(id) ? prefs.sets.filter(s => s !== id) : [...prefs.sets, id]; savePrefs(); paint(); }
+    const set = event.target.closest('.set[data-set]'), tag = event.target.closest('.chip[data-tag]'), category = event.target.closest('[data-online]');
+    if (event.target.closest('[data-random]')) { prefs.from = 'library'; prefs.sets = []; prefs.tags = []; savePrefs(); paint(); }
+    if (set) {
+      const id = set.dataset.set, now = prefs.from === 'online' ? [] : prefs.sets;
+      prefs.from = 'library'; prefs.sets = now.includes(id) ? now.filter(s => s !== id) : [...now, id]; savePrefs(); paint();
+    }
+    if (event.target.closest('[data-online-random]')) { savePrefs({ from: 'online', onlineSets: [] }); paint(); }
+    if (category) {
+      const id = category.dataset.online, now = prefs.from === 'online' ? prefs.onlineSets : [];
+      savePrefs({ from: 'online', onlineSets: now.includes(id) ? now.filter(s => s !== id) : [...now, id] }); paint();
+    }
     if (tag) { const name = tag.dataset.tag; prefs.tags = prefs.tags.includes(name) ? prefs.tags.filter(t => t !== name) : [...prefs.tags, name]; savePrefs(); paint(); }
   });
   form.addEventListener('input', event => {
@@ -138,13 +162,19 @@ export async function mount(main, { isCurrent }) {
     const button = $('#go', main), note = $('#note', main), plan = steps().map(s => ({ ...s }));
     button.disabled = true; note.textContent = 'Choosing pictures…';
     try {
-      const seed = String(Date.now());
-      const chosen = await api('/session', { method: 'POST', body: { sets: prefs.sets, tags: prefs.tags, count: plan.length, seed, avoid: prefs.freshFirst ? drawnBefore() : [] } });
+      const seed = String(Date.now()), internet = prefs.from === 'online' && online;
+      if (internet) note.textContent = 'Looking for pictures on the internet…';
+      // From the internet, pictures drawn before are always left out: there are always new ones.
+      const chosen = internet
+        ? await api('/online/session', { method: 'POST', body: { sets: prefs.onlineSets, count: plan.length, seed, seen: drawnBefore().filter(id => /^(unsplash|openverse)-/.test(id)) } })
+        : await api('/session', { method: 'POST', body: { sets: prefs.sets, tags: prefs.tags, count: plan.length, seed, avoid: prefs.freshFirst ? drawnBefore() : [] } });
+      if (chosen.note) toast(chosen.note);
       // A library smaller than the rhythm: the pictures come round again, in a new order each time.
       const pictures = chosen.pictures.slice();
       for (let round = 1; pictures.length < plan.length; round++) pictures.push(...shuffle(chosen.pictures, seed + round).slice(0, plan.length - pictures.length));
       live.session = { steps: plan, pictures, index: 0, remaining: plan[0].seconds, drawn: [], finished: false,
-        sets: prefs.sets.length ? prefs.sets.slice() : ['Random'], tools: {} };
+        sets: internet ? (prefs.onlineSets.length ? prefs.onlineSets.map(s => s + ' (internet)') : ['Random from the internet'])
+          : prefs.sets.length ? prefs.sets.slice() : ['Random'], tools: {} };
       location.hash = '#/draw';
     } catch (error) { note.textContent = error.message; toast(error.message); button.disabled = false; }
   });

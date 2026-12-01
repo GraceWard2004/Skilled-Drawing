@@ -1,6 +1,6 @@
 # Hand-off: where Skilled Drawing stands
 
-*Written 29 November 2026, brought up to date 1 December 2026 at version 0.3.1, for whoever continues this
+*Written 29 November 2026, brought up to date 1 December 2026 at version 0.4.0, for whoever continues this
 work, person or assistant. Read this first, then [CONCEPT.md](CONCEPT.md). Keep this page true: change it when
 the facts change.*
 
@@ -28,7 +28,11 @@ owner's library; it was never committed. Version 0.3 moved the library out of th
 **Random** (15) and per-picture notes in a folder's `_folder.json` (16). The owner then found two ZIPs and a copying
 step too much ("give me everything in one folder and double click app"), so 0.3.1 copies pictures that come inside
 the app's own `library` folder into the library at the start, and the owner got one ZIP of the app with the sorted
-pins inside (built outside the repository, never committed).
+pins inside (built outside the repository, never committed). Then the owner asked for "an endless supply from the
+internet" without a huge download, from searches, so that people never run out. Version 0.4 adds **From the
+internet** (decision 18): categories searched on Openverse (no sign-up) or Unsplash (the owner's free key), one
+picture at a time, each credited. Google (closed to new users of its search service, which ends on 1 January 2027)
+and Pinterest (its rules) were ruled out.
 
 **This repository is public.** Anything committed here can be seen by anyone. See decision 10.
 
@@ -59,11 +63,12 @@ because that limit is Pinterest's own (decision 12). Do not present it to the ow
 |---|---|
 | `server/start.mjs` | Starts the app, picks a free port from 4250, opens the browser. `--wifi` also listens on the local network. Makes the library folder the first time, and copies in what came in the app's own `library` folder. |
 | `server/home.mjs` | Where the library lives: `Skilled Drawing library` in the user's own folder (`homeLibrary`), made once with a copy of the starter set (`prepareLibrary`). `bringIn` copies what came in the app's own `library` folder into it: once per file (remembered in `data/brought-in.json`), never replacing anything. |
-| `server/server.mjs` | The whole server (`createApp`): the app's pages, the picture files, and nine small API routes listed at the top of the file (the ninth opens the library folder in File Explorer). |
+| `server/server.mjs` | The whole server (`createApp`): the app's pages, the picture files, and nine small API routes listed at the top of the file (the ninth opens the library folder in File Explorer), and three for pictures from the internet plus `/online/<id>`. |
 | `server/library.mjs` | Reads the library folder: sets, tags, sizes, ids; reads a folder's own `_folder.json` (for the folder, and under `"pictures"` for single pictures by name); reads and writes `details.json`; puts a copy of a chosen picture into a folder (`addPicture`). |
 | `server/image-size.mjs` | Width and height of JPEG, PNG, WebP, GIF from the file's first bytes. |
+| `server/online.mjs` | Pictures from the internet: the seven categories and their search words (`ONLINE_SETS`), the Unsplash and Openverse searches, what a search brought kept in memory for later sessions, the Unsplash key (checked, then kept in the settings file), Openverse pictures passed through (only ones it was given). |
 | `web/app.js` | The page shell and the router (the part of the address after `#`). Each page gets its own element. |
-| `web/views/` | `home` (choose and start, with **Random**), `session` (the timed drawing), `sheet` (the end), `study`, `library` (with **Add pictures** and **Open the library folder**), `about`. |
+| `web/views/` | `home` (choose and start, with **Random** and **From the internet**), `session` (the timed drawing), `sheet` (the end), `study`, `library` (with **Add pictures**, **Open the library folder** and the Unsplash key), `about`. Pictures from the internet carry their credit everywhere (`creditHtml` in `web/ui.js`). |
 | `web/core/session-core.js` | Pure arithmetic: choosing pictures, rhythms, clock text, practice log, grids. Used by the server too. |
 | `web/core/study.js` | Pure arithmetic for the study tools: picking a colour, value out of ten, main colours, recipe in parts. |
 | `web/core/form-engine.js` | **Carried over unchanged from The Artist's Archive.** Value groups, lines, subject outline. Dense; treat as a library. Its depth-based parts are unused here. |
@@ -101,6 +106,17 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   pictures (chosen and dropped, a new set, a file that is not a picture, the same files twice, a folder name
   that cannot be used), a picture whose folder note names its pin (with the link back), **Open the library
   folder** (with a stand-in that records the call: no window is opened by the checks), the about page. It also fails on any script error, failed request or refusal.
+- **Pictures from the internet (0.4)**: 8 more unit tests (67 in all) against a stand-in for Unsplash and Openverse,
+  with no real request: what is asked (Openverse's photograph sites only, licences that allow changes, nothing
+  mature; a neutral User-Agent), what is shown and credited, categories taking turns, pictures seen before left
+  out, leftovers used before a new search, at most 4 searches a Random session, the key checked and kept (never
+  in an answer, a refused key never replacing one kept), Unsplash refusing falling back to Openverse, no internet
+  said in words, only pictures it was given passed through, the key refused to other devices and other sites,
+  and the page's content policy allowing images.unsplash.com and nothing else. The browser journey (167 checks)
+  draws from the internet with the stand-in: the categories, a session with the credit and its links, the study
+  tools reading the picture, the sheet's credits, a second session with new pictures, and the key saved and taken
+  away on the Library page. **Unsplash itself was never asked**: there is no key here, and only the owner can
+  make one. Its answers are built from its documentation.
 - **A library of 1,740 made-up pictures** (225 MB, laid out like the sorted board, with a note per folder) on
   the build machine, browser and app on the same machine: read in 0.3 s the first time and 0.08 s after; start
   page ready in about 0.1 s; a Random session's first picture in 0.06 s; the Library page's first 60 pictures of a
@@ -213,6 +229,25 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
     calls, kept at the best guess. Each set holds them in a `Pinterest` folder, so they never mix with the
     owner's own pictures or their notes, and each pin says "not settled" for itself (decision 13), so a set the
     owner calls their own does not count the pins as theirs.
+18. **Pictures from the internet come from Openverse and Unsplash** (owner's choice, 1 December 2026, after the
+    rules were read that day). Google: its Custom Search JSON API is "closed to new customers" and ends on
+    1 January 2027; its terms bar automated access against its pages' instructions. Pinterest: decision 12.
+    Pexels: its API page said new keys were paused. Wikimedia Commons: no key, but it wants a contact in every
+    request (the owner keeps their details out of requests) and is full of museum scans (no museum content: the
+    owner's rule); not used. **Unsplash**: free key from the owner's own developer account (an account only the
+    owner can make); demo limit 50 requests an hour, 1,000 after Unsplash approves an app; its photographs must be
+    shown from its own addresses ("hotlinked"), credited with the photographer and Unsplash, linked with utm
+    tags; no Unsplash name in the app's name; not "a similar or competing service", not "the core user experience
+    of Unsplash". Changes such as the study tools are allowed by its licence; they are done in the browser on the
+    hotlinked picture (images.unsplash.com allows that: `Access-Control-Allow-Origin: *`). **Openverse**: no key;
+    without one it pages through at most 240 results a search and answers 429 when asked often; its terms ask for
+    credit and for saying the app is not endorsed by Openverse; asked only for `flickr, stocksnap, wordpress,
+    nappy` (its other sources are mostly museums and archives), `license_type=commercial,modification`,
+    `mature=false`. Its pictures come through this server (`/online/<id>`, only ids it gave), so the study tools can
+    read them. Each session searches a few words of its categories at random pages, at most 4 searches (Openverse)
+    or 6 (Unsplash) a session; what a search brought and was not used waits in memory for later sessions. Pictures
+    drawn are remembered by the browser and left out. Requests say `drawing-practice-app/0.4` and nothing else
+    about who asks.
 
 ## Known limits
 
@@ -241,17 +276,19 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
 
 In the order that seems most useful; the owner decides.
 
-1. **The owner's choice between A, B and C** in [CONCEPT.md](CONCEPT.md) (each artist brings their own pictures, a
+1. **The owner adds an Unsplash key** and draws from the internet: are the search words right for each category?
+   They are fixed in `ONLINE_SETS` for now; the owner may want to write their own.
+2. **The owner's choice between A, B and C** in [CONCEPT.md](CONCEPT.md) (each artist brings their own pictures, a
    shared library of pictures that may be shared, or both), then the five questions still open there.
-2. **Have the owner try it with real pictures** on Windows and say what is wrong. Nothing replaces that.
+3. **Have the owner try it with real pictures** on Windows and say what is wrong. Nothing replaces that.
    That includes the road from Pinterest (download by hand, then **Add pictures**): if it is too slow for the
    number of pins, the honest options are fewer, better-chosen pictures, or adding from the phone (which means
    letting another device write to the computer: a pairing code at the least, and the owner's say).
-3. **Small copies of pictures**: not needed for 1,740 pictures on the computer itself (see the timings above), likely
+4. **Small copies of pictures**: not needed for 1,740 pictures on the computer itself (see the timings above), likely
    needed for a phone over Wi-Fi and for anything hosted.
-4. **Better organisation** if folders are not enough: tags written in the app, and filters by them.
-5. **The tools the owner asks for** (see question 4 in the concept page).
-6. Only then: phone app or website, with everything that brings (accounts, hosting, rights enforced). The
+5. **Better organisation** if folders are not enough: tags written in the app, and filters by them.
+6. **The tools the owner asks for** (see question 4 in the concept page).
+7. Only then: phone app or website, with everything that brings (accounts, hosting, rights enforced). The
    Artist's Archive repository has working examples of all of it: an Expo shell, a container, a private preview.
 
 ## Commands
