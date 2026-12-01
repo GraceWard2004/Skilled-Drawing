@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { homeLibrary, prepareLibrary, picturesLeftIn, HOME_NAME, STARTER } from '../server/home.mjs';
+import { homeLibrary, prepareLibrary, bringIn, HOME_NAME, STARTER } from '../server/home.mjs';
 import { ROOT } from '../server/server.mjs';
 import { picture } from '../tools/png.mjs';
 
@@ -49,17 +49,41 @@ test('a library that is already there is left exactly as it is: nothing added ba
   assert.deepEqual(readdirSync(empty), []);
 });
 
-test('pictures left in the app’s own folder are counted, apart from the starter set and names passed over', async () => {
-  const own = path.join(work, 'app', 'library');
-  put(path.join(own, STARTER[0], 'sphere.png'), picture(4, 4, () => [1, 1, 1]));
+test('pictures that came inside the app’s own folder are copied into the library once, and nothing is replaced', async () => {
+  const own = path.join(work, 'app', 'library'), lib = path.join(work, 'brought', HOME_NAME), record = path.join(work, 'app', 'data', 'brought-in.json');
+  const pin = n => picture(6, 6, () => [n, n, n]);
+  put(path.join(own, STARTER[0], 'sphere.png'), pin(1));
   put(path.join(own, STARTER[1]), 'guide');
-  assert.equal(await picturesLeftIn(own), 0);
-  put(path.join(own, 'Figure', 'Standing', 'a.jpg'), 'x');
-  put(path.join(own, 'Hands', 'b.PNG'), 'x');
-  put(path.join(own, 'Hands', 'notes.txt'), 'x');
-  put(path.join(own, '_later', 'c.png'), 'x');
-  put(path.join(own, 'details.json'), '{}');
-  assert.equal(await picturesLeftIn(own), 2);
-  assert.equal(await picturesLeftIn(path.join(work, 'nowhere')), 0, 'a folder that is not there holds nothing');
-  assert.ok(existsSync(path.join(own, 'Hands', 'b.PNG')), 'counting changes nothing');
+  put(path.join(own, 'Portrait', 'Pinterest', 'a_123.jpg'), pin(10));
+  put(path.join(own, 'Portrait', 'Pinterest', '_folder.json'), '{"pictures":{"a_123.jpg":{"source":"https://www.pinterest.com/pin/123/"}}}');
+  put(path.join(own, 'Hands', 'Pinterest', 'b_456.png'), pin(20));
+  put(path.join(own, 'Hands', 'mine.png'), pin(30));
+  put(path.join(own, 'Hands', 'notes.txt'), 'not brought');
+  put(path.join(own, '.hidden', 'c.png'), pin(40));
+  put(path.join(own, 'details.json'), '{"version":1,"folders":{},"pictures":{"Hands/mine.png":{"credit":"Me"}}}');
+  put(path.join(lib, 'Hands', 'mine.png'), pin(99));                      // a place already taken in the library
+  const before = listed(own);
+
+  const first = await bringIn(own, lib, record);
+  assert.deepEqual(first, { copied: 4, pictures: 2, there: 1, failed: 0 });
+  assert.deepEqual(listed(lib), ['Hands', 'Hands/Pinterest', 'Hands/Pinterest/b_456.png', 'Hands/mine.png', 'Portrait', 'Portrait/Pinterest',
+    'Portrait/Pinterest/_folder.json', 'Portrait/Pinterest/a_123.jpg', 'details.json']);
+  assert.ok(readFileSync(path.join(lib, 'Portrait', 'Pinterest', 'a_123.jpg')).equals(pin(10)), 'a copy, byte for byte');
+  assert.ok(readFileSync(path.join(lib, 'Hands', 'mine.png')).equals(pin(99)), 'what was in the library stays as it was');
+  assert.deepEqual(listed(own), before, 'the app’s folder is not changed');
+
+  // Each file once: a picture the owner deletes from the library afterwards does not come back.
+  rmSync(path.join(lib, 'Hands', 'Pinterest', 'b_456.png'));
+  put(path.join(own, 'Objects', 'new.webp'), pin(50));
+  assert.deepEqual(await bringIn(own, lib, record), { copied: 1, pictures: 1, there: 0, failed: 0 });
+  assert.ok(!existsSync(path.join(lib, 'Hands', 'Pinterest', 'b_456.png')));
+  assert.deepEqual(await bringIn(own, lib, record), { copied: 0, pictures: 0, there: 0, failed: 0 });
+
+  // A details.json the library has already is never replaced.
+  const other = path.join(work, 'brought-2', HOME_NAME);
+  put(path.join(other, 'details.json'), '{"mine":true}');
+  await bringIn(own, other, path.join(work, 'app', 'data-2', 'brought-in.json'));
+  assert.equal(readFileSync(path.join(other, 'details.json'), 'utf8'), '{"mine":true}');
+  assert.deepEqual(await bringIn(path.join(work, 'nowhere'), lib, record), { copied: 0, pictures: 0, there: 0, failed: 0 }, 'nothing there, nothing done');
+  assert.deepEqual(await bringIn(lib, lib, record), { copied: 0, pictures: 0, there: 0, failed: 0 }, 'a library is never copied onto itself');
 });

@@ -4,7 +4,7 @@ Practice for the hand and the eye. The app shows you random pictures from your o
 for a set time, and gives you tools for looking harder at any one of them: its big value shapes, its simple
 lines, its colours and a way to mix them, a grid.
 
-**This is an early working version (0.3, 1 December 2026): the idea in a form that runs.** It runs on your own
+**This is an early working version (0.3.1, 1 December 2026): the idea in a form that runs.** It runs on your own
 computer. Nothing is published, there are no accounts, and nothing is sent anywhere.
 
 > Continuing this work in a new chat? Read **[docs/HANDOFF.md](docs/HANDOFF.md)** first.
@@ -24,9 +24,11 @@ user folder (on Windows `C:\Users\<your name>\Skilled Drawing library`). The fir
 set in it. A newer copy of the app, unpacked into a new folder, finds your pictures there by itself. On the
 **Library** page, **Open the library folder** opens it in File Explorer.
 
-**Coming from version 0.2?** Your pictures are still in the `library` folder inside the old app folder. Copy
-everything inside that old `library` folder into the new library folder once (see
-[docs/LIBRARY.md](docs/LIBRARY.md#coming-from-version-02)). The app never moves them itself.
+**Pictures can come with the app.** Anything in the `library` folder inside the app's own folder (apart from the
+starter set) is copied into your library folder when the app starts, once, without replacing anything. That is how
+a ZIP of the app can bring pictures with it, and how a library from version 0.2 comes across: put the contents of
+the old `library` folder into the new one before you start (see
+[docs/LIBRARY.md](docs/LIBRARY.md#coming-from-version-02)). The app only copies; it never moves or deletes.
 
 On a Mac or Linux: `npm start` (or `npm run wifi`).
 

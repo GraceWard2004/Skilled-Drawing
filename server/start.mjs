@@ -7,10 +7,11 @@
 //
 // The pictures live in one folder that every copy of the app uses: "Skilled Drawing library" in the person's own user
 // folder (C:\Users\<you>\Skilled Drawing library on Windows). The first start makes it, with the starter set in it.
+// Pictures in this app's own "library" folder (apart from the starter set) are copied into it once, at each start.
 // LIBRARY_DIR=<folder> uses pictures from another folder.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { homeLibrary, prepareLibrary, picturesLeftIn } from './home.mjs';
+import { bringIn, homeLibrary, prepareLibrary } from './home.mjs';
 import { createApp, localAddresses, ROOT, VERSION } from './server.mjs';
 
 const args = process.argv.slice(2), has = flag => args.includes(flag);
@@ -33,11 +34,19 @@ if (!process.env.LIBRARY_DIR) {
     libraryDir = path.resolve(ownFolder);
   }
 }
-const left = libraryDir === path.resolve(ownFolder) ? 0 : await picturesLeftIn(ownFolder);
-if (left) {
-  notices.push(`${left === 1 ? 'One picture is' : `${left.toLocaleString('en')} pictures are`} in the “library” folder inside this copy of the app (${ownFolder}). ` +
-    `The app does not read that folder any more: your library is ${libraryDir}. Copy ${left === 1 ? 'it' : 'them'} there to draw from ${left === 1 ? 'it' : 'them'}.`);
-  console.log('\n' + notices.at(-1));
+// Pictures that came inside this copy of the app (a ZIP of it can carry some) are copied into the library, once.
+if (libraryDir !== path.resolve(ownFolder)) {
+  const brought = await bringIn(ownFolder, libraryDir, path.join(dataDir, 'brought-in.json'),
+    (done, of) => {
+      if (done === 100) console.log(`\nCopying ${of.toLocaleString('en')} files that came with this copy of the app into your library. This happens once; please wait.`);
+      if (done % 500 === 0) console.log(`  … ${done.toLocaleString('en')} of ${of.toLocaleString('en')}`);
+    });
+  if (brought.pictures) {
+    notices.push(`${brought.pictures === 1 ? 'One picture' : `${brought.pictures.toLocaleString('en')} pictures`} that came with this copy of the app ` +
+      `${brought.pictures === 1 ? 'was' : 'were'} copied into your library (${libraryDir}).`);
+    console.log('\n' + notices.at(-1));
+  }
+  if (brought.failed) console.log(`\n${brought.failed.toLocaleString('en')} file${brought.failed === 1 ? '' : 's'} in ${ownFolder} could not be copied into your library.`);
 }
 
 const app = createApp({ libraryDir, dataDir, hosts: addresses, notices, log: line => console.log(line) });

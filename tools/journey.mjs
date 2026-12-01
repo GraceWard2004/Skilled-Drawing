@@ -34,7 +34,7 @@ async function run(label, viewport, extra) {
     writeFileSync(path.join(library, 'Second set', `plain ${i + 1}.png`), picture(240, 300, (x, y) => (Math.hypot(x - 120, y - 150) < 80 ? colour : [225, 222, 216]))));
   // A folder note that names one picture's pin, as a sorted Pinterest board carries (made up: no pin is fetched).
   writeFileSync(path.join(library, 'Second set', '_folder.json'), JSON.stringify({ pictures: { 'plain 2.png': { source: 'https://www.pinterest.com/pin/123/', notes: 'Pin title: a made-up pin' } } }));
-  const opened = [], notices = ['A sentence about the library, as the app says when pictures were left in its old folder.'];
+  const opened = [], notices = ['4 pictures that came with this copy of the app were copied into your library.'];
   const app = createApp({ libraryDir: library, dataDir: path.join(work, 'data'), notices, openFolder: async dir => { opened.push(dir); return true; } });
   const port = await app.listen(0), base = `http://127.0.0.1:${port}`;
 
@@ -57,7 +57,7 @@ async function run(label, viewport, extra) {
     const pressed = selector => page.getAttribute(selector, 'aria-pressed');
     check(`${label}: start: Random is chosen when nothing else is, and mixes every set`, await pressed('[data-random]') === 'true'
       && /^Random: 19 pictures from every set, mixed\./.test(await text('#match')) && await page.locator('[data-random] .mosaic img').count() === 2, await text('#match'));
-    check(`${label}: start: a sentence about the library is shown`, /left in its old folder/.test(await text('.notice')));
+    check(`${label}: start: a sentence about the library is shown`, /came with this copy of the app/.test(await text('.notice')));
     await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.chip');
     check(`${label}: start: choosing a set lets go of Random`, await pressed('[data-random]') === 'false' && await pressed('.set[data-set="Basic forms"]') === 'true');
     await press('[data-random]'); await page.waitForFunction(() => /^Random/.test(document.querySelector('#match')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
@@ -223,7 +223,7 @@ async function run(label, viewport, extra) {
     await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.tile'); await press('[data-folder]'); await page.waitForSelector('#details');
     check(`${label}: library: the starter set says for itself whose it is`, await page.inputValue('#details [name=rights]') === 'own' && /own code/.test(await page.inputValue('#details [name=source]')) && !stored.folders['Basic forms']);
     await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('#dialog').open, null, { timeout: 10000 });
-    check(`${label}: library: the sentence about the library is shown here too`, /left in its old folder/.test(await text('.notice')));
+    check(`${label}: library: the sentence about the library is shown here too`, /came with this copy of the app/.test(await text('.notice')));
     await press('#open-folder'); await page.waitForFunction(() => /opens in a window/.test(document.querySelector('#rescan-note')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
     check(`${label}: library: “Open the library folder” opens that folder, and says so`, opened.length === 1 && opened[0] === library && /opens in a window of its own/.test(await text('#rescan-note')), await text('#rescan-note'));
     check(`${label}: library: no sideways scroll`, await sideways() <= 1);

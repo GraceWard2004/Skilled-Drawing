@@ -58,18 +58,26 @@ Good to know:
   GitHub (which is public) holds only the starter set. Nothing you put in the library folder is uploaded.
 - The pictures can live somewhere else. Start the app with `LIBRARY_DIR` set to another folder.
 
+### Pictures that come with the app
+
+When the app starts, it copies whatever is in the `library` folder inside its own folder (apart from the starter
+set) into your library folder: pictures, folder notes (`_folder.json`), and `details.json` if your library has none
+yet. Each file once, and nothing in your library is ever replaced. The app's own folder is not changed. A picture you
+delete from your library afterwards is not brought back by the same copy of the app.
+
 ### Coming from version 0.2
 
 Before 0.3 the pictures were in a folder named `library` inside the app's own folder. To bring them across, once:
 
-1. Start the new version. The black window says where the library folder is now.
-2. Open your **old** app folder, then its `library` folder. Select everything in it (**Ctrl+A**) and copy it (**Ctrl+C**).
-3. In the app, open **Library**, press **Open the library folder**, and paste (**Ctrl+V**). If Windows says that
+1. Unpack the new version as usual. **Before** starting it, open your **old** app folder, then its `library` folder.
+   Select everything in it (**Ctrl+A**) and copy it (**Ctrl+C**).
+2. Open the **new** app folder, then its `library` folder, and paste (**Ctrl+V**). If Windows says that
    `Basic forms` or `How to add pictures.txt` is already there, choose **Skip these files**.
-4. Press **Look for new pictures**.
+3. Double-click **Start Skilled Drawing.cmd**. The pictures are copied into your library folder, and the first page
+   says how many.
 
-This copies; your old folder stays as it was. If you start the new version and pictures are still sitting in the
-`library` folder inside its own app folder, the app says so on its first page.
+Your old folder stays as it was. (Pasting straight into the library folder, through **Open the library folder** on
+the Library page, works too; then press **Look for new pictures**.)
 - HEIC photographs straight from an iPhone are not read. Save them as JPEG first.
 
 ## Pictures from Pinterest
@@ -147,13 +155,10 @@ button.
 
 On 1 December 2026 you downloaded your whole drawing-reference board yourself (1,740 pins) and gave it to Claude, which
 sorted a copy into seven sets by looking at the pictures: **Portrait, Figure, Action, Hands, Animals, Landscape,
-Objects**. It comes as a ZIP holding those seven folders, each with a folder `Pinterest` inside. To add it:
-
-1. Double-click the ZIP to open it. Select the seven folders in it (**Ctrl+A**) and copy them (**Ctrl+C**).
-2. In the app, open **Library**, press **Open the library folder**, and paste (**Ctrl+V**). If you already have a set
-   with one of these names, Windows puts the pins into it, in its own `Pinterest` folder; nothing of yours is
-   replaced.
-3. Press **Look for new pictures**.
+Objects**, each with a folder `Pinterest` inside. They come inside the app's ZIP (`Skilled Drawing 0.3.1 with your
+pins.zip`, in its `library` folder): unpack it, double-click **Start Skilled Drawing.cmd**, and the first start copies
+them into your library (see "Pictures that come with the app" above). If you already have a set with one of these
+names, the pins go into it, in its own `Pinterest` folder; nothing of yours is replaced.
 
 The sorting is a best guess: some pictures could go either way (a dancer standing still, a rider). Move any you
 disagree with into another set's `Pinterest` folder.

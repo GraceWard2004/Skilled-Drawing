@@ -6,7 +6,7 @@
 //
 // Not in Documents: on many Windows computers Documents is kept in OneDrive, where a large library would fill the
 // free space and pictures can be left "online only".
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PICTURE_TYPES } from './library.mjs';
@@ -36,13 +36,53 @@ export async function prepareLibrary(dir, starterDir) {
 }
 
 /**
- * How many pictures are in a folder apart from the starter set. Used on the app's own "library" folder: before 0.3
- * that was where the pictures lived, and a person may still copy them there out of habit.
+ * Copies into the library what came inside this copy of the app: its own "library" folder, apart from the starter
+ * set and the guide. That is how a ZIP of the app can bring pictures with it (the owner's sorted pins did), and how a
+ * library copied into the app's folder out of habit (where it lived before 0.3) still arrives.
+ *
+ * - Only pictures, folder notes (_folder.json) and, when the library has none yet, details.json are copied.
+ * - Copy only: nothing in the app's folder is changed, and nothing in the library is ever replaced (a place that is
+ *   taken is left as it is).
+ * - Each file once: what was brought in is remembered in `recordFile`, so a picture the owner later deletes from the
+ *   library does not come back at the next start.
+ * @param {string} fromDir the app's own "library" folder
+ * @param {string} toDir the library
+ * @param {string} recordFile where to remember what was brought in (in the app's data folder)
+ * @param {(done:number, of:number)=>void} [progress]
+ * @returns {Promise<{copied:number, pictures:number, there:number, failed:number}>}
  */
-export async function picturesLeftIn(dir) {
+export async function bringIn(fromDir, toDir, recordFile, progress = () => {}) {
+  const result = { copied: 0, pictures: 0, there: 0, failed: 0 };
+  if (path.resolve(fromDir) === path.resolve(toDir)) return result;
   let names;
-  try { names = await fs.readdir(dir, { recursive: true }); } catch { return 0; }
-  return names.map(name => name.split(path.sep).join('/'))
-    .filter(name => !name.startsWith(STARTER[0] + '/') && !name.split('/').some(part => part.startsWith('.') || part.startsWith('_'))
-      && PICTURE_TYPES.has(path.posix.extname(name).toLowerCase())).length;
+  try { names = await fs.readdir(fromDir, { recursive: true }); } catch { return result; }
+  let record;
+  try { record = new Set(JSON.parse(await fs.readFile(recordFile, 'utf8'))); } catch { record = new Set(); }
+  const wanted = names.map(name => name.split(path.sep).join('/')).filter(rel => {
+    const parts = rel.split('/'), name = parts.at(-1);
+    if (parts[0] === STARTER[0] || rel === STARTER[1] || parts.some(part => part.startsWith('.'))) return false;
+    return rel === 'details.json' || name === '_folder.json' || PICTURE_TYPES.has(path.posix.extname(name).toLowerCase());
+  }).sort().filter(rel => !record.has(rel));
+  if (!wanted.length) return result;
+
+  let done = 0;
+  for (const rel of wanted) {
+    const from = path.join(fromDir, ...rel.split('/')), to = path.join(toDir, ...rel.split('/'));
+    try {
+      if (!(await fs.stat(from)).isFile()) continue;
+      await fs.mkdir(path.dirname(to), { recursive: true });
+      await fs.copyFile(from, to, fsConstants.COPYFILE_EXCL);
+      result.copied++;
+      if (PICTURE_TYPES.has(path.posix.extname(rel).toLowerCase())) result.pictures++;
+      record.add(rel);
+    } catch (error) {
+      if (error.code === 'EEXIST') { result.there++; record.add(rel); } else result.failed++;
+    }
+    if (++done % 100 === 0) progress(done, wanted.length);
+  }
+  try {
+    await fs.mkdir(path.dirname(recordFile), { recursive: true });
+    await fs.writeFile(recordFile, JSON.stringify([...record].sort()));
+  } catch { /* without the record, the next start finds the places taken and copies nothing twice */ }
+  return result;
 }

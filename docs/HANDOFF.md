@@ -1,6 +1,6 @@
 # Hand-off: where Skilled Drawing stands
 
-*Written 29 November 2026, brought up to date 1 December 2026 at version 0.3.0, for whoever continues this
+*Written 29 November 2026, brought up to date 1 December 2026 at version 0.3.1, for whoever continues this
 work, person or assistant. Read this first, then [CONCEPT.md](CONCEPT.md). Keep this page true: change it when
 the facts change.*
 
@@ -23,9 +23,12 @@ artists too, as a website and a phone app one day; the pictures come from online
 categories. The first two pull against each other (pictures found online cannot be handed to other people), and
 the owner has not yet chosen between the ways out set out in CONCEPT.md. The same day the owner downloaded their
 whole drawing-reference board themselves (1,740 pins, with the download tool's `pins.csv` listing each pin's link)
-and uploaded it. Claude sorted a copy into seven categories by looking at the pictures, and gave it back as a ZIP
-for the owner's library; it was never committed. Version 0.3 moved the library out of the app's folder (decision
-14), added **Random** (15) and per-picture notes in a folder's `_folder.json` (16).
+and uploaded it. Claude sorted a copy into seven categories by looking at the pictures, and gave it back for the
+owner's library; it was never committed. Version 0.3 moved the library out of the app's folder (decision 14), added
+**Random** (15) and per-picture notes in a folder's `_folder.json` (16). The owner then found two ZIPs and a copying
+step too much ("give me everything in one folder and double click app"), so 0.3.1 copies pictures that come inside
+the app's own `library` folder into the library at the start, and the owner got one ZIP of the app with the sorted
+pins inside (built outside the repository, never committed).
 
 **This repository is public.** Anything committed here can be seen by anyone. See decision 10.
 
@@ -54,8 +57,8 @@ because that limit is Pinterest's own (decision 12). Do not present it to the ow
 
 | Where | What |
 |---|---|
-| `server/start.mjs` | Starts the app, picks a free port from 4250, opens the browser. `--wifi` also listens on the local network. Makes the library folder the first time, and says so when pictures were left in the app's own `library` folder. |
-| `server/home.mjs` | Where the library lives: `Skilled Drawing library` in the user's own folder (`homeLibrary`), made once with a copy of the starter set (`prepareLibrary`), never touched after. |
+| `server/start.mjs` | Starts the app, picks a free port from 4250, opens the browser. `--wifi` also listens on the local network. Makes the library folder the first time, and copies in what came in the app's own `library` folder. |
+| `server/home.mjs` | Where the library lives: `Skilled Drawing library` in the user's own folder (`homeLibrary`), made once with a copy of the starter set (`prepareLibrary`). `bringIn` copies what came in the app's own `library` folder into it: once per file (remembered in `data/brought-in.json`), never replacing anything. |
 | `server/server.mjs` | The whole server (`createApp`): the app's pages, the picture files, and nine small API routes listed at the top of the file (the ninth opens the library folder in File Explorer). |
 | `server/library.mjs` | Reads the library folder: sets, tags, sizes, ids; reads a folder's own `_folder.json` (for the folder, and under `"pictures"` for single pictures by name); reads and writes `details.json`; puts a copy of a chosen picture into a folder (`addPicture`). |
 | `server/image-size.mjs` | Width and height of JPEG, PNG, WebP, GIF from the file's first bytes. |
@@ -75,9 +78,11 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
 
 ## What was checked, and where
 
-- **Unit tests: 59, all passing** at 0.3 on Node 22.23 (Linux build machine); 53 of them passed at 0.2 on Node 24.22
-  and Node 26.13. New at 0.3: the library folder made once with the starter set and never touched after (even
-  empty, even without the starter set), pictures left in the old folder counted, a folder note naming single
+- **Unit tests: 59, all passing** at 0.3.1 on Node 22.23 (Linux build machine); 53 of them passed at 0.2 on Node
+  24.22 and Node 26.13. New at 0.3: the library folder made once with the starter set and never touched after (even
+  empty, even without the starter set), pictures that came in the app's folder copied in (pictures, notes and a
+  first details.json only; byte for byte; never over anything; each once, so a deleted picture stays deleted; the
+  app's folder unchanged), a folder note naming single
   pictures (a pin stays unsettled inside a folder the owner calls their own; the owner's word stands above the
   note; names that lead elsewhere are passed over; the note is never written), opening the folder (this computer
   only, not from another site or device). They cover picture sizes,
@@ -101,6 +106,9 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   page ready in about 0.1 s; a Random session's first picture in 0.06 s; the Library page's first 60 pictures of a
   748-picture set in 0.24 s, the next 60 in 0.35 s, about 15 MB of picture data for those pages. Over Wi-Fi to a
   phone those 15 MB will take noticeably longer; that was not tried.
+- **Starting an unpacked app folder** with 1,740 made-up pictures in its own `library` folder, `start.mjs` run for
+  real with a stand-in home folder (Linux): the library folder was made, all 1,740 were copied in, the first page
+  said so, the app showed 1,755 pictures in 8 sets; a second start copied nothing and showed the same.
 - **The sorted board** (the owner's own pins, a copy in the build machine's scratch space, never committed): every
   one of the 1,740 files was opened and its ending checked against what it is; each folder note names exactly the
   pictures in its folder; 1,738 carry their pin link (two had none in `pins.csv`). The app itself was not run on
@@ -115,7 +123,8 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
 - By hand on Windows: the two `.cmd` files, the browser opening by itself, a library with spaces and accents in
   its names, Windows Firewall's question in Wi-Fi mode. New at 0.3 and also never tried on Windows: the library
   folder being made in `C:\Users\<name>`, **Open the library folder** (it runs `explorer.exe` with the folder),
-  copying the old library across, and pasting the sorted board's seven folders out of its ZIP.
+  copying the old library across, unpacking the 330 MB ZIP with the pins inside, and how long the first start
+  takes there to copy them (seconds on the Linux build machine; Windows' virus scanner may slow it).
 - **Add pictures** with a person at the keyboard: Windows' own file chooser, dragging from File Explorer, files
   as Pinterest really names and stores them (the checks use made-up pictures, one of them named `.jfif`), and
   batches of hundreds.
@@ -187,8 +196,10 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
     Documents; the user folder was chosen instead because Documents is often kept in OneDrive on Windows, where a
     large library fills the free space and files can be "online only". Easy to move if the owner prefers Documents.
     The first start makes it with a copy of the starter set (`fs.cp` without overwriting); a folder that is there
-    is never touched by that step. The app does not move the old library itself: the owner copies it once, and the
-    app says so when pictures are left in its own `library` folder. `LIBRARY_DIR` still names another folder.
+    is never touched by that step. Since 0.3.1 (owner: "everything in one folder and double click app") whatever
+    is in the app's own `library` folder besides the starter set is copied in at the start (`bringIn`): copy only,
+    never over anything, each file once. That carries the sorted pins inside the app's ZIP, and a 0.2 library
+    pasted into the new app folder. `LIBRARY_DIR` still names another folder.
 15. **Random is choosing no set** (owner's choice): a card first among the sets that clears the choice, so the
     sets take turns as before. Not a folder.
 16. **A folder's own note can speak for single pictures** (`_folder.json`, `"pictures"`: file name → details). This
@@ -219,6 +230,8 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   whole in memory (40 MB each at most).
 - **The library from 0.2 is copied across by hand, once** (LIBRARY.md has the steps). After that every new
   version finds it.
+- **Pictures that came with the app take space twice** (in the app's folder and in the library) until the owner
+  deletes that copy of the app.
 - **A pin moved to another folder loses its link** in the app (decision 16); the pin's number stays in its name.
 - **A folder inside a settled folder cannot be marked "not settled"**, and the form for a folder shows what
   that folder says itself, not what it takes from the folder above.
