@@ -14,6 +14,7 @@ export async function mount(main, { isCurrent }) {
     main.innerHTML = `<section class="page narrow">
       <h1>Your library is empty</h1>
       <p class="lead">Skilled Drawing draws from pictures you put on this computer yourself.</p>
+      ${(library.notices || []).map(text => `<p class="notice">${escape(text)}</p>`).join('')}
       ${library.canEdit ? `<ol class="plain-steps">
         <li>Open the <b>Library</b> page and press <b>Add pictures</b>.</li>
         <li>Choose picture files from this computer, and name a set for them (for example <em>Figure</em>, <em>Hands</em>, <em>Objects</em>).</li>
@@ -32,15 +33,25 @@ export async function mount(main, { isCurrent }) {
   if (!PRESETS.some(p => p.id === prefs.rhythm) && prefs.rhythm !== 'custom') prefs.rhythm = PRESETS[0].id;
 
   const line = logLine(practiceLog(), dayKey(new Date()));
+  // "Random" is no set of its own: it is choosing none, which mixes every set (the sets take turns, so a large one
+  // does not crowd out a small one). Offered when there is more than one set to mix.
+  const covers = library.sets.slice(0, 4);
+  const random = library.sets.length > 1 ? `
+          <button type="button" class="set random" data-random aria-pressed="false">
+            <span class="set-cover mosaic n${covers.length}">${covers.map(set => `<img src="${pictureUrl(set.cover)}" alt="" loading="lazy">`).join('')}</span>
+            <span class="set-name">Random</span>
+            <span class="set-count">A mix of every set</span>
+          </button>` : '';
   main.innerHTML = `<section class="page home">
     <header class="page-head">
       <h1>What will you draw today?</h1>
       <p class="lead">Random pictures from your library, each for a set time.${line ? ` <span class="log-line">${escape(line)}.</span>` : ''}</p>
     </header>
+    ${(library.notices || []).map(text => `<p class="notice">${escape(text)}</p>`).join('')}
     <form id="start" class="start" novalidate>
       <fieldset class="step">
         <legend><span class="num" aria-hidden="true">1</span> What to draw</legend>
-        <div class="sets">${library.sets.map(set => `
+        <div class="sets">${random}${library.sets.map(set => `
           <button type="button" class="set" data-set="${escape(set.id)}" aria-pressed="false">
             <span class="set-cover"><img src="${pictureUrl(set.cover)}" alt="" loading="lazy" width="${set.coverWidth}" height="${set.coverHeight}"></span>
             <span class="set-name">${escape(set.title)}</span>
@@ -86,7 +97,8 @@ export async function mount(main, { isCurrent }) {
 
   let matchTurn = 0, matching = library.total;
   async function paint() {
-    for (const button of $$('.set', main)) button.setAttribute('aria-pressed', String(prefs.sets.includes(button.dataset.set)));
+    for (const button of $$('.set[data-set]', main)) button.setAttribute('aria-pressed', String(prefs.sets.includes(button.dataset.set)));
+    $('[data-random]', main)?.setAttribute('aria-pressed', String(!prefs.sets.length));
     // Tags are offered when one set is chosen, so that the list stays short and means one thing.
     const only = prefs.sets.length === 1 ? library.sets.find(s => s.id === prefs.sets[0]) : null;
     if (only?.tags.length) {
@@ -104,13 +116,13 @@ export async function mount(main, { isCurrent }) {
     try {
       matching = (await api('/pictures?' + query)).total;
       if (mine !== matchTurn || !isCurrent()) return;
-      const where = prefs.sets.length ? '' : 'Nothing chosen means everything: ';
-      $('#match', main).textContent = `${where}${count(matching, 'picture')} to draw from.` + (matching < plan.length ? ' Fewer than this rhythm asks for, so some will come round again.' : '');
+      $('#match', main).textContent = (prefs.sets.length ? `${count(matching, 'picture')} to draw from.` : `Random: ${count(matching, 'picture')} from every set, mixed.`) + (matching < plan.length ? ' Fewer than this rhythm asks for, so some will come round again.' : '');
     } catch { /* the count is only a hint */ }
   }
 
   main.addEventListener('click', event => {
-    const set = event.target.closest('.set'), tag = event.target.closest('.chip');
+    const set = event.target.closest('.set[data-set]'), tag = event.target.closest('.chip');
+    if (event.target.closest('[data-random]')) { prefs.sets = []; prefs.tags = []; savePrefs(); paint(); }
     if (set) { const id = set.dataset.set; prefs.sets = prefs.sets.includes(id) ? prefs.sets.filter(s => s !== id) : [...prefs.sets, id]; savePrefs(); paint(); }
     if (tag) { const name = tag.dataset.tag; prefs.tags = prefs.tags.includes(name) ? prefs.tags.filter(t => t !== name) : [...prefs.tags, name]; savePrefs(); paint(); }
   });
@@ -132,7 +144,7 @@ export async function mount(main, { isCurrent }) {
       const pictures = chosen.pictures.slice();
       for (let round = 1; pictures.length < plan.length; round++) pictures.push(...shuffle(chosen.pictures, seed + round).slice(0, plan.length - pictures.length));
       live.session = { steps: plan, pictures, index: 0, remaining: plan[0].seconds, drawn: [], finished: false,
-        sets: prefs.sets.length ? prefs.sets.slice() : ['Everything'], tools: {} };
+        sets: prefs.sets.length ? prefs.sets.slice() : ['Random'], tools: {} };
       location.hash = '#/draw';
     } catch (error) { note.textContent = error.message; toast(error.message); button.disabled = false; }
   });

@@ -20,12 +20,13 @@ export async function mount(main, { isCurrent }) {
         <h1>Library</h1>
         <p class="lead">${library.total ? `${count(library.total, 'picture')} in ${count(library.sets.length, 'set')}.` : 'No pictures yet.'}</p>
       </header>
+      ${(library.notices || []).map(text => `<p class="notice">${escape(text)}</p>`).join('')}
       <div class="card how">
         <h2>Adding pictures</h2>
         ${library.canEdit ? `<p>Choose picture files that are on this computer, or drop them onto this page. A copy of each goes into your library, in the set you name.</p>
         <p><button class="button primary" type="button" id="add">Add pictures</button></p>
         <p class="quiet">The library is an ordinary folder on this computer: <code>${escape(library.folder)}</code>. Each folder directly inside it is a <b>set</b> (Figure, Hands, Objects…); folders inside a set become <b>tags</b> (Standing, Seated…). JPEG, PNG, WebP and GIF are read. If you put pictures into that folder yourself, press this afterwards:</p>
-        <p><button class="button" type="button" id="rescan">Look for new pictures</button> <span class="form-note" id="rescan-note" role="status"></span></p>`
+        <p class="buttons"><button class="button" type="button" id="open-folder">Open the library folder</button> <button class="button" type="button" id="rescan">Look for new pictures</button> <span class="form-note" id="rescan-note" role="status"></span></p>`
         : `<p>The library is a folder of pictures on the computer that runs the app. Each folder directly inside it is a <b>set</b> (Figure, Hands, Objects…); folders inside a set become <b>tags</b> (Standing, Seated…).</p>
         <p class="quiet">Pictures are added on the computer that holds the library.</p>`}
         ${library.problemCount ? `<details class="problems"><summary>${count(library.problemCount, 'file')} could not be read</summary><ul>${library.problems.map(p => `<li><code>${escape(p.file)}</code>: ${escape(p.why)}</li>`).join('')}</ul></details>` : ''}
@@ -90,6 +91,7 @@ export async function mount(main, { isCurrent }) {
         <p class="quiet">${escape(picture.file || picture.name)} · ${picture.width} × ${picture.height}</p>`
       : '<p class="quiet">What you write here holds for every picture in this folder that has nothing of its own written.</p>'}
       ${field('source', 'Where it came from', 'A web address, a book, “my own photograph”')}
+      ${/^https?:\/\/\S+$/i.test(values.source || '') ? `<p class="field-link"><a class="text-link" href="${escape(values.source)}" target="_blank" rel="noopener noreferrer">Open ${/pinterest\./i.test(values.source) ? 'the pin on Pinterest' : 'that address'}</a></p>` : ''}
       ${field('credit', 'Who made it', 'The photographer or artist')}
       <label class="field">May it be shown to other people?
         <select name="rights"${can ? '' : ' disabled'}>${library.rightsKinds.map(kind => `<option value="${kind}"${(values.rights || 'unknown') === kind ? ' selected' : ''}>${escape(RIGHTS_LABEL[kind])}</option>`).join('')}</select></label>
@@ -272,6 +274,10 @@ export async function mount(main, { isCurrent }) {
       else if (tile) await editDetails({ picture: shown.find(p => p.id === tile.dataset.picture) });
       else if (folder) await editDetails({ folder: folder.dataset.folder });
       else if (event.target.id === 'more') await more();
+      else if (event.target.id === 'open-folder') {
+        const answer = await api('/open-folder', { method: 'POST', body: {} });
+        $('#rescan-note', main).textContent = answer.opened ? 'The folder opens in a window of its own.' : `It could not be opened from here. The folder is ${answer.folder}`;
+      }
       else if (event.target.id === 'rescan') {
         const note = $('#rescan-note', main); note.textContent = 'Looking…'; event.target.disabled = true;
         const before = library.total;

@@ -250,7 +250,24 @@ test('another device on the Wi-Fi can look and draw, and cannot add or change an
     assert.ok(!existsSync(path.join(library(), 'Hands', 'from a phone.png')));
     assert.equal((await ask('/api/details', { method: 'PUT', body: { target: 'picture', id: one.id, values: { credit: 'x' } }, to })).status, 403);
     assert.equal((await ask('/api/rescan', { method: 'POST', body: {}, to })).status, 403);
+    assert.equal((await ask('/api/open-folder', { method: 'POST', body: {}, to })).status, 403, 'nor open folders on the computer');
+    assert.equal(lib.json.notices, undefined);
     // The computer itself, asking the same app, still may.
     assert.equal((await ask('/api/library', { to: { port: to.port } })).json.canEdit, true);
   } finally { await wifi.close(); }
+});
+
+test('the library folder can be opened on this computer, and sentences about the library are told to it alone', async () => {
+  const opened = [], notices = ['3 pictures are in the old folder.'];
+  const own = createApp({ libraryDir: library(), dataDir: path.join(root, 'open-data'), notices, openFolder: async dir => { opened.push(dir); return true; } });
+  const to = { port: await own.listen(0) };
+  try {
+    assert.deepEqual((await ask('/api/library', { to })).json.notices, notices);
+    const answer = await ask('/api/open-folder', { method: 'POST', body: {}, to });
+    assert.equal(answer.status, 200); assert.equal(answer.json.opened, true);
+    assert.deepEqual(opened, [library()]);
+    assert.equal((await ask('/api/open-folder', { method: 'POST', body: {}, headers: { Origin: 'https://elsewhere.example' }, to })).status, 403, 'not from another site');
+    assert.equal((await ask('/api/open-folder', { to })).status, 404, 'a plain visit opens nothing');
+    assert.equal(opened.length, 1);
+  } finally { await own.close(); }
 });

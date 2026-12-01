@@ -1,7 +1,17 @@
 # The picture library
 
-The library is a folder on your computer, named `library`, beside the app. The app reads the pictures in it and
-never changes, moves or removes one.
+The library is one folder on your computer, `Skilled Drawing library`, in your own user folder:
+
+- Windows: `C:\Users\<your name>\Skilled Drawing library`
+- Mac: `/Users/<your name>/Skilled Drawing library`
+
+Every copy of the app uses that same folder, so a newer version unpacked into a new folder finds your pictures by
+itself. The first start makes the folder, with the starter set in it. The app reads the pictures in it and never
+changes, moves or removes one. On the **Library** page, **Open the library folder** opens it in File Explorer (or
+Finder).
+
+It is in your user folder rather than in Documents because on many Windows computers Documents is kept in OneDrive,
+where a large library would fill the free space and pictures can be left "online only".
 
 ## Adding pictures
 
@@ -30,7 +40,7 @@ What happens:
 
 The library is an ordinary folder, so you can arrange it yourself.
 
-1. In `library`, make a folder for each **set**.
+1. In the library folder, make a folder for each **set**.
 2. Put pictures in them. JPEG, PNG, WebP and GIF files are read.
 3. Folders inside a set become **tags**, so you can draw from one part of a set: `Figure\Standing`,
    `Figure\Seated`, `Figure\Foreshortened`. A picture in `Figure\Seated\Back view` has both tags.
@@ -44,12 +54,22 @@ Good to know:
   picture: what you wrote about it, and the note that you already drew it, do not follow. Sort first, write
   details afterwards.
 - `Basic forms` came with the app. Delete it whenever you like.
-- **Your pictures stay on your computer.** The project on GitHub is public, so it is set up to leave out
-  everything in `library` except the starter set, and what you write about your pictures with it. Nothing you
-  put in this folder is uploaded.
-- **A newer copy of the app is a new folder with an empty library.** Copy your whole `library` folder across
-  (it holds the pictures and `details.json`), or keep starting the app from the folder that has them.
+- **Your pictures stay on your computer.** The library folder is not inside the app's folder, and the project on
+  GitHub (which is public) holds only the starter set. Nothing you put in the library folder is uploaded.
 - The pictures can live somewhere else. Start the app with `LIBRARY_DIR` set to another folder.
+
+### Coming from version 0.2
+
+Before 0.3 the pictures were in a folder named `library` inside the app's own folder. To bring them across, once:
+
+1. Start the new version. The black window says where the library folder is now.
+2. Open your **old** app folder, then its `library` folder. Select everything in it (**Ctrl+A**) and copy it (**Ctrl+C**).
+3. In the app, open **Library**, press **Open the library folder**, and paste (**Ctrl+V**). If Windows says that
+   `Basic forms` or `How to add pictures.txt` is already there, choose **Skip these files**.
+4. Press **Look for new pictures**.
+
+This copies; your old folder stays as it was. If you start the new version and pictures are still sitting in the
+`library` folder inside its own app folder, the app says so on its first page.
 - HEIC photographs straight from an iPhone are not read. Save them as JPEG first.
 
 ## Pictures from Pinterest
@@ -69,6 +89,8 @@ Good to know:
 
 - Pinterest's help page says "not all Pins can be downloaded", and that video pins cannot be downloaded at all.
 - Downloading the same pin twice does no harm: the second copy is recognised and left out.
+- A pin keeps its number in its file name when it is saved by a board download (`…_256353403785313352.jpg`):
+  `https://www.pinterest.com/pin/` followed by that number finds it again.
 - Pins stay marked **Not settled yet**. They are other people's pictures: fine for your own practice, not for
   an app that other people use (see the next section).
 - On an iPhone the same menu saves to Photos. Getting pictures from there to the computer is a step of its own,
@@ -121,6 +143,29 @@ Sources:
 The same goes for other sites: read their rules before taking pictures from them, and use their own download
 button.
 
+### A whole board, sorted into sets
+
+On 1 December 2026 you downloaded your whole drawing-reference board yourself (1,740 pins) and gave it to Claude, which
+sorted a copy into seven sets by looking at the pictures: **Portrait, Figure, Action, Hands, Animals, Landscape,
+Objects**. It comes as a ZIP holding those seven folders, each with a folder `Pinterest` inside. To add it:
+
+1. Double-click the ZIP to open it. Select the seven folders in it (**Ctrl+A**) and copy them (**Ctrl+C**).
+2. In the app, open **Library**, press **Open the library folder**, and paste (**Ctrl+V**). If you already have a set
+   with one of these names, Windows puts the pins into it, in its own `Pinterest` folder; nothing of yours is
+   replaced.
+3. Press **Look for new pictures**.
+
+The sorting is a best guess: some pictures could go either way (a dancer standing still, a rider). Move any you
+disagree with into another set's `Pinterest` folder.
+
+Each `Pinterest` folder carries a note, `_folder.json`, with the link to every pin in it and the pin's title and
+first website where Pinterest gave them. The Library page shows these under "Where it came from", with a link
+**Open the pin on Pinterest**. Every pin stays **Not settled yet**. What you write on the Library page counts above
+the note. If you move a pin to another folder, the note no longer reaches it, but the pin's number stays in its file
+name.
+
+On **Draw**, **Random** mixes all your sets; choose one set to draw only from it.
+
 ## Whose pictures are they?
 
 On the **Library** page you can write, for one picture or for a whole folder: where it came from, who made it,
@@ -134,8 +179,10 @@ and **whether it may be shown to other people**:
 | **Not settled yet** | Everything else. This is what a picture is until you say otherwise. |
 
 What you write is kept in `library/details.json`. The app writes that file; you do not need to open it.
-(A folder can also carry a small note of its own, `_folder.json`, saying the same things for everything in it.
-The starter set has one. What you write in the app always counts above it.)
+(A folder can also carry a small note of its own, `_folder.json`, saying the same things for everything in it,
+and under `"pictures"` the same for single pictures in it, by file name. The starter set has one; so does each
+`Pinterest` folder of a sorted board. The app never writes these notes. What you write in the app always counts
+above them.)
 
 What a folder says holds for every picture in it. One picture can say something else for itself, including
 **Not settled yet** inside a folder that is settled: a found picture among your own stays counted as found.

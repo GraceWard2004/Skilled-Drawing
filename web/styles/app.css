@@ -58,6 +58,12 @@ dialog .actions { position: sticky; bottom: calc(-1 * var(--gap-5)); margin: var
 .set[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); box-shadow: none; }
 .set-cover { aspect-ratio: 4 / 3; border-radius: var(--radius-s); overflow: hidden; background: var(--surface-2); margin-bottom: var(--gap-2); }
 .set-cover img { width: 100%; height: 100%; object-fit: cover; }
+.set-cover.mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.set-cover.mosaic.n2 { grid-template-rows: minmax(0, 1fr); }
+.set-cover.mosaic.n3 img:first-child { grid-row: span 2; }
+.set-cover.mosaic img { min-height: 0; }
+.notice { border-left: 4px solid var(--warn); background: var(--surface); padding: var(--gap-3) var(--gap-4); border-radius: var(--radius-s); }
+.field-link { margin: 0 0 var(--gap-2); font-size: 0.92rem; }
 .set-name { font-weight: 650; overflow-wrap: anywhere; }
 .set-count { color: var(--muted); font-size: 0.88rem; }
 

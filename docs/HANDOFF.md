@@ -1,6 +1,6 @@
 # Hand-off: where Skilled Drawing stands
 
-*Written 29 November 2026, brought up to date 30 November 2026 at version 0.2.0, for whoever continues this
+*Written 29 November 2026, brought up to date 1 December 2026 at version 0.3.0, for whoever continues this
 work, person or assistant. Read this first, then [CONCEPT.md](CONCEPT.md). Keep this page true: change it when
 the facts change.*
 
@@ -17,6 +17,15 @@ On 30 November the owner asked for all the pins of a Pinterest profile to be add
 not collect them (decision 12 has what was checked). What was built instead is **Add pictures**: the owner saves
 pins with Pinterest's own download button and the app takes the saved files in, a batch at a time. Whether that
 is quick enough in practice is a question for the owner.
+
+On 1 December the owner answered the first three questions of [CONCEPT.md](CONCEPT.md): the app is for other
+artists too, as a website and a phone app one day; the pictures come from online; the library is organised in
+categories. The first two pull against each other (pictures found online cannot be handed to other people), and
+the owner has not yet chosen between the ways out set out in CONCEPT.md. The same day the owner downloaded their
+whole drawing-reference board themselves (1,740 pins, with the download tool's `pins.csv` listing each pin's link)
+and uploaded it. Claude sorted a copy into seven categories by looking at the pictures, and gave it back as a ZIP
+for the owner's library; it was never committed. Version 0.3 moved the library out of the app's folder (decision
+14), added **Random** (15) and per-picture notes in a folder's `_folder.json` (16).
 
 **This repository is public.** Anything committed here can be seen by anyone. See decision 10.
 
@@ -45,12 +54,13 @@ because that limit is Pinterest's own (decision 12). Do not present it to the ow
 
 | Where | What |
 |---|---|
-| `server/start.mjs` | Starts the app, picks a free port from 4250, opens the browser. `--wifi` also listens on the local network. |
-| `server/server.mjs` | The whole server (`createApp`): the app's pages, the picture files, and eight small API routes listed at the top of the file. |
-| `server/library.mjs` | Reads the library folder: sets, tags, sizes, ids; reads a folder's own `_folder.json`; reads and writes `details.json`; puts a copy of a chosen picture into a folder (`addPicture`). |
+| `server/start.mjs` | Starts the app, picks a free port from 4250, opens the browser. `--wifi` also listens on the local network. Makes the library folder the first time, and says so when pictures were left in the app's own `library` folder. |
+| `server/home.mjs` | Where the library lives: `Skilled Drawing library` in the user's own folder (`homeLibrary`), made once with a copy of the starter set (`prepareLibrary`), never touched after. |
+| `server/server.mjs` | The whole server (`createApp`): the app's pages, the picture files, and nine small API routes listed at the top of the file (the ninth opens the library folder in File Explorer). |
+| `server/library.mjs` | Reads the library folder: sets, tags, sizes, ids; reads a folder's own `_folder.json` (for the folder, and under `"pictures"` for single pictures by name); reads and writes `details.json`; puts a copy of a chosen picture into a folder (`addPicture`). |
 | `server/image-size.mjs` | Width and height of JPEG, PNG, WebP, GIF from the file's first bytes. |
 | `web/app.js` | The page shell and the router (the part of the address after `#`). Each page gets its own element. |
-| `web/views/` | `home` (choose and start), `session` (the timed drawing), `sheet` (the end), `study`, `library` (with the **Add pictures** form), `about`. |
+| `web/views/` | `home` (choose and start, with **Random**), `session` (the timed drawing), `sheet` (the end), `study`, `library` (with **Add pictures** and **Open the library folder**), `about`. |
 | `web/core/session-core.js` | Pure arithmetic: choosing pictures, rhythms, clock text, practice log, grids. Used by the server too. |
 | `web/core/study.js` | Pure arithmetic for the study tools: picking a colour, value out of ten, main colours, recipe in parts. |
 | `web/core/form-engine.js` | **Carried over unchanged from The Artist's Archive.** Value groups, lines, subject outline. Dense; treat as a library. Its depth-based parts are unused here. |
@@ -65,7 +75,12 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
 
 ## What was checked, and where
 
-- **Unit tests: 53, all passing**, on Node 24.22 and Node 26.13 (Linux build machine). They cover picture sizes,
+- **Unit tests: 59, all passing** at 0.3 on Node 22.23 (Linux build machine); 53 of them passed at 0.2 on Node 24.22
+  and Node 26.13. New at 0.3: the library folder made once with the starter set and never touched after (even
+  empty, even without the starter set), pictures left in the old folder counted, a folder note naming single
+  pictures (a pin stays unsettled inside a folder the owner calls their own; the owner's word stands above the
+  note; names that lead elsewhere are passed over; the note is never written), opening the folder (this computer
+  only, not from another site or device). They cover picture sizes,
   the library reader, choosing pictures, the log, grids, the study arithmetic, the two carried-over engines on
   pictures with known answers, and the server started for real on a spare port (including attempts to read
   files outside the app, requests under a foreign host name, and requests from another site). For adding
@@ -75,11 +90,21 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
 - **The safety rules of adding were each broken on purpose** in a scratch copy (a taken name is written over;
   any device may add; anything is taken as a picture; a folder may lead out of the library). The tests failed
   every time, so they do guard those rules.
-- **Browser journey: 133 checks, all passing**, in Chromium at 1440×900 and at 390×844 with touch: the start
-  page, a whole session (pause, tools, skip, fade, a picture running out, stepping out to study and back),
+- **Browser journey: 145 checks, all passing** at 0.3, in Chromium at 1440×900 and at 390×844 with touch: the start
+  page (with **Random** chosen, let go and chosen again, and a sentence about the library shown), a whole session (pause, tools, skip, fade, a picture running out, stepping out to study and back),
   the end sheet, every study tool, the library with details saved for a picture and for a folder, adding
   pictures (chosen and dropped, a new set, a file that is not a picture, the same files twice, a folder name
-  that cannot be used), the about page. It also fails on any script error, failed request or refusal.
+  that cannot be used), a picture whose folder note names its pin (with the link back), **Open the library
+  folder** (with a stand-in that records the call: no window is opened by the checks), the about page. It also fails on any script error, failed request or refusal.
+- **A library of 1,740 made-up pictures** (225 MB, laid out like the sorted board, with a note per folder) on
+  the build machine, browser and app on the same machine: read in 0.3 s the first time and 0.08 s after; start
+  page ready in about 0.1 s; a Random session's first picture in 0.06 s; the Library page's first 60 pictures of a
+  748-picture set in 0.24 s, the next 60 in 0.35 s, about 15 MB of picture data for those pages. Over Wi-Fi to a
+  phone those 15 MB will take noticeably longer; that was not tried.
+- **The sorted board** (the owner's own pins, a copy in the build machine's scratch space, never committed): every
+  one of the 1,740 files was opened and its ending checked against what it is; each folder note names exactly the
+  pictures in its folder; 1,738 carry their pin link (two had none in `pins.csv`). The app itself was not run on
+  the owner's pictures: the owner's rule is to test with made-up pictures.
 - **On Windows:** the unit tests run on GitHub's Windows machine as well as its Linux one at every upload of
   code. Every upload so far passed on both; the latest, 0.2, with 53 of 53 on each and none skipped (so the
   check that a second device on the network is refused ran on Windows too). Nothing else has been tried on
@@ -88,7 +113,9 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
 **Not checked anywhere:**
 
 - By hand on Windows: the two `.cmd` files, the browser opening by itself, a library with spaces and accents in
-  its names, Windows Firewall's question in Wi-Fi mode.
+  its names, Windows Firewall's question in Wi-Fi mode. New at 0.3 and also never tried on Windows: the library
+  folder being made in `C:\Users\<name>`, **Open the library folder** (it runs `explorer.exe` with the folder),
+  copying the old library across, and pasting the sorted board's seven folders out of its ZIP.
 - **Add pictures** with a person at the keyboard: Windows' own file chooser, dragging from File Explorer, files
   as Pinterest really names and stores them (the checks use made-up pictures, one of them named `.jfif`), and
   batches of hundreds.
@@ -96,7 +123,7 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   answers there, serves the pictures, and refuses changes); never from a second device.
 - Safari and Firefox. The session's quick "values" view uses an SVG filter named from a style sheet, and the
   frames are sized with container units; both are fine in Chromium and unproven elsewhere.
-- A large library. Nothing beyond a few dozen pictures has been tried. See "Known limits".
+- A large library on a real computer or phone. 1,740 made-up pictures were tried on the build machine only.
 - Real photographs. The analysis engine was developed on museum photographs in the Archive; here it has only
   met the starter forms and flat test pictures.
 
@@ -155,6 +182,27 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
     for the picture whenever its folders say something else. A folder inside a settled folder still cannot say
     "not settled" (see the limits).
 
+14. **The library lives outside the app's folder** (owner's choice, 1 December 2026), in `Skilled Drawing library`
+    in the user's own folder, so a newer version unpacked into a new folder finds it. The owner was offered
+    Documents; the user folder was chosen instead because Documents is often kept in OneDrive on Windows, where a
+    large library fills the free space and files can be "online only". Easy to move if the owner prefers Documents.
+    The first start makes it with a copy of the starter set (`fs.cp` without overwriting); a folder that is there
+    is never touched by that step. The app does not move the old library itself: the owner copies it once, and the
+    app says so when pictures are left in its own `library` folder. `LIBRARY_DIR` still names another folder.
+15. **Random is choosing no set** (owner's choice): a card first among the sets that clears the choice, so the
+    sets take turns as before. Not a folder.
+16. **A folder's own note can speak for single pictures** (`_folder.json`, `"pictures"`: file name → details). This
+    carries each pin's link with the sorted board without writing `details.json`, so copying the board into a
+    library never replaces the owner's own notes. Keyed by name inside its folder: a picture moved elsewhere
+    loses it (its pin number stays in its file name). Order: folders (outermost first), the note's word for the
+    picture, then what the owner wrote for the picture. The app never writes these notes.
+17. **The owner's board was sorted by looking** (owner's choice): four helpers each took a quarter of 22 numbered
+    contact sheets with the same written rules; Claude checked samples of every category. Sets: Portrait (251),
+    Figure (748), Action (254), Hands (39), Animals (282), Landscape (130), Objects (36); about 100 were close
+    calls, kept at the best guess. Each set holds them in a `Pinterest` folder, so they never mix with the
+    owner's own pictures or their notes, and each pin says "not settled" for itself (decision 13), so a set the
+    owner calls their own does not count the pins as theirs.
+
 ## Known limits
 
 - **No small copies of pictures.** Grids load the full files. This is the first thing to fix before a library of
@@ -169,9 +217,9 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
 - A session with fewer pictures than its rhythm repeats pictures to fill it.
 - **Adding is from the computer only**, files only (a dropped folder is not walked), one file at a time held
   whole in memory (40 MB each at most).
-- **A newer copy of the app is a new folder with an empty library.** The owner unpacks each ZIP into a new
-  folder, so the pictures have to be copied across by hand. Keeping the library outside the app's folder by
-  default would end that; it needs the owner's say, and care with the library already made.
+- **The library from 0.2 is copied across by hand, once** (LIBRARY.md has the steps). After that every new
+  version finds it.
+- **A pin moved to another folder loses its link** in the app (decision 16); the pin's number stays in its name.
 - **A folder inside a settled folder cannot be marked "not settled"**, and the form for a folder shows what
   that folder says itself, not what it takes from the folder above.
 - Accessibility has had care (labels, focus, keys, contrast) and no audit.
@@ -180,13 +228,14 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
 
 In the order that seems most useful; the owner decides.
 
-1. **Get the owner's answers** to the eight questions in [CONCEPT.md](CONCEPT.md). The first two (who is it for, where do
-   pictures come from) change the plan more than anything else.
+1. **The owner's choice between A, B and C** in [CONCEPT.md](CONCEPT.md) (each artist brings their own pictures, a
+   shared library of pictures that may be shared, or both), then the five questions still open there.
 2. **Have the owner try it with real pictures** on Windows and say what is wrong. Nothing replaces that.
    That includes the road from Pinterest (download by hand, then **Add pictures**): if it is too slow for the
    number of pins, the honest options are fewer, better-chosen pictures, or adding from the phone (which means
    letting another device write to the computer: a pairing code at the least, and the owner's say).
-3. **Small copies of pictures**, then a library of a few thousand to see what breaks.
+3. **Small copies of pictures**: not needed for 1,740 pictures on the computer itself (see the timings above), likely
+   needed for a phone over Wi-Fi and for anything hosted.
 4. **Better organisation** if folders are not enough: tags written in the app, and filters by them.
 5. **The tools the owner asks for** (see question 4 in the concept page).
 6. Only then: phone app or website, with everything that brings (accounts, hosting, rights enforced). The

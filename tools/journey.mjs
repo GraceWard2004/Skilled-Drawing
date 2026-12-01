@@ -32,7 +32,11 @@ async function run(label, viewport, extra) {
   mkdirSync(path.join(library, 'Second set'));
   [[200, 60, 50], [50, 90, 190], [230, 190, 60], [70, 150, 90]].forEach((colour, i) =>
     writeFileSync(path.join(library, 'Second set', `plain ${i + 1}.png`), picture(240, 300, (x, y) => (Math.hypot(x - 120, y - 150) < 80 ? colour : [225, 222, 216]))));
-  const app = createApp({ libraryDir: library, dataDir: path.join(work, 'data') }), port = await app.listen(0), base = `http://127.0.0.1:${port}`;
+  // A folder note that names one picture's pin, as a sorted Pinterest board carries (made up: no pin is fetched).
+  writeFileSync(path.join(library, 'Second set', '_folder.json'), JSON.stringify({ pictures: { 'plain 2.png': { source: 'https://www.pinterest.com/pin/123/', notes: 'Pin title: a made-up pin' } } }));
+  const opened = [], notices = ['A sentence about the library, as the app says when pictures were left in its old folder.'];
+  const app = createApp({ libraryDir: library, dataDir: path.join(work, 'data'), notices, openFolder: async dir => { opened.push(dir); return true; } });
+  const port = await app.listen(0), base = `http://127.0.0.1:${port}`;
 
   const browser = await playwright[engine].launch(), context = await browser.newContext({ viewport, ...extra }), page = await context.newPage(), troubles = [];
   page.on('pageerror', e => troubles.push('script error: ' + e.message));
@@ -47,9 +51,18 @@ async function run(label, viewport, extra) {
   try {
     /* ---------- the start page ---------- */
     await page.goto(base + '/'); await page.waitForSelector('.set');
-    check(`${label}: start: both sets are offered, with the six rhythms`, await page.locator('.set').count() === 2 && await page.locator('.rhythm').count() === 6);
+    check(`${label}: start: both sets are offered, with Random first and the six rhythms`, await page.locator('.set[data-set]').count() === 2
+      && await page.locator('.sets > .set').first().getAttribute('data-random') !== null && await page.locator('.rhythm').count() === 6);
     await page.waitForFunction(() => /19 pictures/.test(document.querySelector('#match')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
-    check(`${label}: start: nothing chosen means everything`, /Nothing chosen means everything: 19 pictures/.test(await text('#match')), await text('#match'));
+    const pressed = selector => page.getAttribute(selector, 'aria-pressed');
+    check(`${label}: start: Random is chosen when nothing else is, and mixes every set`, await pressed('[data-random]') === 'true'
+      && /^Random: 19 pictures from every set, mixed\./.test(await text('#match')) && await page.locator('[data-random] .mosaic img').count() === 2, await text('#match'));
+    check(`${label}: start: a sentence about the library is shown`, /left in its old folder/.test(await text('.notice')));
+    await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.chip');
+    check(`${label}: start: choosing a set lets go of Random`, await pressed('[data-random]') === 'false' && await pressed('.set[data-set="Basic forms"]') === 'true');
+    await press('[data-random]'); await page.waitForFunction(() => /^Random/.test(document.querySelector('#match')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: start: Random lets go of the sets chosen`, await pressed('[data-random]') === 'true' && await pressed('.set[data-set="Basic forms"]') === 'false'
+      && await page.locator('#tags').isHidden() && /^Random: 19/.test(await text('#match')), await text('#match'));
     await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.chip');
     check(`${label}: start: one set chosen offers its tags`, await page.locator('.chip').count() === 3);
     await press('.chip[data-tag="Single forms"]');
@@ -201,9 +214,18 @@ async function run(label, viewport, extra) {
     check(`${label}: library: details for a whole set hold for every picture that has none of its own`, badges.filter(b => b === 'Open licence or public domain').length === 3 && badges[0] === 'My own picture' && /Every picture here is settled/.test(await text('.card.rights')), badges.join(' | '));
     const stored = JSON.parse(readFileSync(path.join(library, 'details.json'), 'utf8'));
     check(`${label}: library: it is all in details.json beside the pictures`, stored.pictures['Second set/plain 1.png']?.credit === 'Tester' && stored.folders['Second set']?.licence === 'CC0', JSON.stringify(stored));
+    await press('.tile >> nth=1'); await page.waitForSelector('#details');
+    const pinLink = page.locator('#details .field-link a');
+    check(`${label}: library: a picture whose folder note names its pin links back to it`, await page.inputValue('#details [name=source]') === 'https://www.pinterest.com/pin/123/'
+      && await pinLink.getAttribute('href') === 'https://www.pinterest.com/pin/123/' && /the pin on Pinterest/.test(await pinLink.innerText())
+      && await pinLink.getAttribute('rel') === 'noopener noreferrer' && /made-up pin/.test(await page.inputValue('#details [name=notes]')));
+    await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('#dialog').open, null, { timeout: 10000 });
     await press('.set[data-set="Basic forms"]'); await page.waitForSelector('.tile'); await press('[data-folder]'); await page.waitForSelector('#details');
     check(`${label}: library: the starter set says for itself whose it is`, await page.inputValue('#details [name=rights]') === 'own' && /own code/.test(await page.inputValue('#details [name=source]')) && !stored.folders['Basic forms']);
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('#dialog').open, null, { timeout: 10000 });
+    check(`${label}: library: the sentence about the library is shown here too`, /left in its old folder/.test(await text('.notice')));
+    await press('#open-folder'); await page.waitForFunction(() => /opens in a window/.test(document.querySelector('#rescan-note')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+    check(`${label}: library: “Open the library folder” opens that folder, and says so`, opened.length === 1 && opened[0] === library && /opens in a window of its own/.test(await text('#rescan-note')), await text('#rescan-note'));
     check(`${label}: library: no sideways scroll`, await sideways() <= 1);
     await shot('9-library');
 

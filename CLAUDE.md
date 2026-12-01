@@ -32,6 +32,8 @@ rules again as they stand that day.
 - No libraries, no build step, no database. Plain JavaScript modules. Keep it that way unless the owner agrees otherwise.
 - `web/core/form-engine.js` and `web/core/pigments.js` were carried over from the Archive unchanged. Treat them as a
   library: use them, test around them, do not restyle them.
+- The library lives in `Skilled Drawing library` in the user's own folder (`server/home.mjs`), not in the app's
+  folder; the repository's `library/` holds only the starter set that is copied there the first time.
 - Paths inside the library always use forward slashes (the owner is on Windows; the checks also run there).
 - The app never changes, moves, renames or removes a picture that is in the library. `addPicture` only ever writes
   a new file under a name that was free. Keep both true.

@@ -5,7 +5,8 @@
 //       Standing/a.jpg        folders inside a set become TAGS of the pictures in them
 //       Seated/b.jpg
 //     Hands/c.png
-//     Hands/_folder.json      optional: the same details for everything in this folder, written by hand
+//     Hands/_folder.json      optional: the same details for everything in this folder, written by hand, and (under
+//                             "pictures") details for single pictures in it by file name: where each pin came from
 //     details.json            where each picture came from and whether it may be published (written by the app)
 //
 // Pictures already in the library are only ever read: never changed, moved, renamed or removed. The one thing the
@@ -32,7 +33,10 @@ export const RIGHTS = ['own', 'licensed', 'open', 'unknown'];
 export const PUBLISHABLE = new Set(['own', 'licensed', 'open']);
 
 export const DETAILS_FILE = 'details.json';
-/** A folder may say for itself where its pictures came from (the starter set does). What the app writes in details.json speaks louder. */
+/**
+ * A folder may say for itself where its pictures came from (the starter set does), and under "pictures" where each
+ * picture in it came from, by file name (a sorted Pinterest board does). What the app writes in details.json speaks louder.
+ */
 export const FOLDER_FILE = '_folder.json';
 export const UNSORTED = 'Unsorted';
 const FIELDS = { source: 500, credit: 200, licence: 200, notes: 1000 };
@@ -62,9 +66,16 @@ export async function scanLibrary(root, { cache = new Map() } = {}) {
   await walk(root, [], files, problems, notes);
   files.sort((a, b) => natural(a.rel, b.rel));
 
-  const details = await loadDetails(root), fresh = new Map(), pictures = [], defaults = {};
+  const details = await loadDetails(root), fresh = new Map(), pictures = [], defaults = {}, pictureNotes = {};
   for (const note of notes) {
-    try { const said = clean(JSON.parse(await fs.readFile(note.full, 'utf8'))); if (Object.keys(said).length) defaults[note.folder] = said; }
+    try {
+      const written = JSON.parse(await fs.readFile(note.full, 'utf8')), said = clean(written);
+      if (Object.keys(said).length) defaults[note.folder] = said;
+      for (const [name, values] of Object.entries(written?.pictures && typeof written.pictures === 'object' ? written.pictures : {})) {
+        const cleaned = clean(values, true);
+        if (name && !/[\\/]/.test(name) && Object.keys(cleaned).length) pictureNotes[`${note.folder}/${name}`.normalize('NFC')] = cleaned;
+      }
+    }
     catch { problems.push({ file: note.folder + '/' + FOLDER_FILE, why: 'this note could not be read, so it was passed over' }); }
   }
   // A handful at a time: quick on a large library without opening thousands of files at once.
@@ -81,12 +92,12 @@ export async function scanLibrary(root, { cache = new Map() } = {}) {
         const entry = { width: size.width, height: size.height, bytes: stat.size, modified: Math.round(stat.mtimeMs) };
         fresh.set(rel, entry);
         pictures[i] = { id: pictureId(rel), file: rel, ...placeOf(rel), name: path.posix.basename(rel).replace(/\.[^.]+$/, ''),
-          type: PICTURE_TYPES.get(path.posix.extname(rel).toLowerCase()), ...entry, ...detailsFor(rel, details, defaults) };
+          type: PICTURE_TYPES.get(path.posix.extname(rel).toLowerCase()), ...entry, ...detailsFor(rel, details, defaults, pictureNotes) };
       } catch (e) { problems.push({ file: rel, why: e.code === 'EACCES' || e.code === 'EPERM' ? 'the file cannot be opened' : 'the file could not be read' }); }
     }
   };
   await Promise.all(Array.from({ length: 12 }, worker));
-  return { pictures: pictures.filter(Boolean), problems: problems.sort((a, b) => natural(a.file, b.file)), cache: fresh, details, defaults };
+  return { pictures: pictures.filter(Boolean), problems: problems.sort((a, b) => natural(a.file, b.file)), cache: fresh, details, defaults, pictureNotes };
 }
 
 async function walk(dir, parts, out, problems, notes) {
@@ -154,13 +165,15 @@ export async function loadDetails(root) {
 
 /**
  * What is known about one picture: what its folders say (outermost first; for each folder its own _folder.json, then
- * what the app wrote for that folder), then what was written for the picture itself.
+ * what the app wrote for that folder), then what its folder's note says about it by name, then what was written for
+ * the picture itself.
+ * @param {object} [pictureNotes] what folders' own notes say about single pictures, by path (scanLibrary gives it)
  */
-export function detailsFor(relativePath, details, defaults = {}) {
+export function detailsFor(relativePath, details, defaults = {}, pictureNotes = {}) {
   const out = { source: '', credit: '', licence: '', notes: '', rights: 'unknown' };
   const folders = relativePath.split('/').slice(0, -1);
   for (let depth = 1; depth <= folders.length; depth++) { const key = folders.slice(0, depth).join('/'); Object.assign(out, defaults[key] || {}, details.folders[key] || {}); }
-  return Object.assign(out, details.pictures[relativePath] || {});
+  return Object.assign(out, pictureNotes[relativePath.normalize('NFC')] || {}, details.pictures[relativePath] || {});
 }
 
 /** What each folder says about its pictures, with the app's own entries laid over the folders' own notes. */
@@ -180,10 +193,11 @@ export function folderDetails(details, defaults = {}) {
  * @param {string} key the picture's or the folder's path inside the library, with forward slashes
  * @param {object} values source, credit, licence, notes, rights
  * @param {object} [defaults] what the folders' own notes say (scanLibrary gives it)
+ * @param {object} [pictureNotes] what the folders' own notes say about single pictures (scanLibrary gives it)
  */
-export async function saveDetails(root, target, key, values, defaults = {}) {
+export async function saveDetails(root, target, key, values, defaults = {}, pictureNotes = {}) {
   const details = await loadDetails(root), kind = target === 'folder' ? 'folders' : 'pictures', cleaned = clean(values, kind === 'pictures');
-  if (cleaned.rights === 'unknown' && detailsFor(key, { folders: details.folders, pictures: {} }, defaults).rights === 'unknown') delete cleaned.rights;
+  if (cleaned.rights === 'unknown' && detailsFor(key, { folders: details.folders, pictures: {} }, defaults, kind === 'pictures' ? pictureNotes : {}).rights === 'unknown') delete cleaned.rights;
   if (Object.keys(cleaned).length) details[kind][key] = cleaned; else delete details[kind][key];
   const sorted = { version: 1, folders: sortKeys(details.folders), pictures: sortKeys(details.pictures) };
   const file = path.join(root, DETAILS_FILE), draft = file + '.writing';

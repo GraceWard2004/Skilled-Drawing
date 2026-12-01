@@ -5,24 +5,42 @@
 //   node server/start.mjs --no-browser  do not open a browser window
 //   node server/start.mjs --port 5000   another port (also: PORT=5000)
 //
-// LIBRARY_DIR=<folder> uses pictures from another folder than "library" beside this app.
+// The pictures live in one folder that every copy of the app uses: "Skilled Drawing library" in the person's own user
+// folder (C:\Users\<you>\Skilled Drawing library on Windows). The first start makes it, with the starter set in it.
+// LIBRARY_DIR=<folder> uses pictures from another folder.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { homeLibrary, prepareLibrary, picturesLeftIn } from './home.mjs';
 import { createApp, localAddresses, ROOT, VERSION } from './server.mjs';
 
 const args = process.argv.slice(2), has = flag => args.includes(flag);
 const option = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const wifi = has('--wifi'), wantedPort = Number(option('--port') || process.env.PORT) || 4250;
-const libraryDir = path.resolve(process.env.LIBRARY_DIR || path.join(ROOT, 'library'));
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
-const addresses = wifi ? localAddresses() : [];
+const ownFolder = path.join(ROOT, 'library'), addresses = wifi ? localAddresses() : [], notices = [];
 
 if (Number(process.versions.node.split('.')[0]) < 22) {
   console.log(`\nSkilled Drawing needs Node.js 22 or newer; this computer has ${process.versions.node}.\nThe current version is at https://nodejs.org (free).\n`);
   process.exit(1);
 }
 
-const app = createApp({ libraryDir, dataDir, hosts: addresses, log: line => console.log(line) });
+let libraryDir = path.resolve(process.env.LIBRARY_DIR || homeLibrary());
+if (!process.env.LIBRARY_DIR) {
+  try {
+    if (await prepareLibrary(libraryDir, ownFolder) === 'made') console.log(`\nA library folder was made for your pictures, with the starter set in it:\n  ${libraryDir}`);
+  } catch {
+    console.log(`\nThe library folder could not be made at ${libraryDir}.\nThe pictures in this app's own folder are used instead.`);
+    libraryDir = path.resolve(ownFolder);
+  }
+}
+const left = libraryDir === path.resolve(ownFolder) ? 0 : await picturesLeftIn(ownFolder);
+if (left) {
+  notices.push(`${left === 1 ? 'One picture is' : `${left.toLocaleString('en')} pictures are`} in the “library” folder inside this copy of the app (${ownFolder}). ` +
+    `The app does not read that folder any more: your library is ${libraryDir}. Copy ${left === 1 ? 'it' : 'them'} there to draw from ${left === 1 ? 'it' : 'them'}.`);
+  console.log('\n' + notices.at(-1));
+}
+
+const app = createApp({ libraryDir, dataDir, hosts: addresses, notices, log: line => console.log(line) });
 
 // The wanted port may be taken (often by an earlier window of this app that is still open): try the next few.
 let port = 0;

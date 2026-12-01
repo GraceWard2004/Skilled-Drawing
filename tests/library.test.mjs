@@ -254,3 +254,38 @@ test('one picture can be “not settled” inside a folder that is settled, and 
     assert.equal(by.mine.rights, 'unknown'); assert.equal(by.mine.licence, 'CC0', 'the rest still comes from the folder');
   } finally { rmSync(lib, { recursive: true, force: true }); }
 });
+
+test('a folder’s note can say where each of its pictures came from, by name; the owner’s own word still speaks louder', async () => {
+  const lib = mkdtempSync(path.join(tmpdir(), 'skilled-pins-')), at = (rel, bytes) => { const file = path.join(lib, ...rel.split('/')); mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, bytes); };
+  try {
+    const note = JSON.stringify({ source: 'Pinterest, a board', pictures: {
+      'pin 1.png': { source: 'https://www.pinterest.com/pin/1/', notes: 'Pin title: one', rights: 'unknown' },
+      'pin 2.png': { source: 'https://www.pinterest.com/pin/2/', rights: 'unknown' },
+      'not here.png': { source: 'nothing' }, '../Mine/a.png': { source: 'a way out' }, 'odd.png': 'not details' } });
+    at('Mine/a.png', grey(20, 20)); at('Mine/Pinterest/' + FOLDER_FILE, note);
+    for (const n of [1, 2, 3]) at(`Mine/Pinterest/pin ${n}.png`, grey(20, 20, n * 40));
+    await saveDetails(lib, 'folder', 'Mine', { rights: 'own', credit: 'Me' });
+
+    let found = await scanLibrary(lib), by = Object.fromEntries(found.pictures.map(p => [p.file, p]));
+    assert.equal(by['Mine/Pinterest/pin 1.png'].source, 'https://www.pinterest.com/pin/1/');
+    assert.equal(by['Mine/Pinterest/pin 1.png'].notes, 'Pin title: one');
+    assert.equal(by['Mine/Pinterest/pin 1.png'].rights, 'unknown', 'a pin stays unsettled inside a folder the owner calls their own');
+    assert.equal(by['Mine/Pinterest/pin 1.png'].credit, 'Me', 'what the note does not say still comes from the folders');
+    assert.equal(by['Mine/Pinterest/pin 3.png'].source, 'Pinterest, a board', 'a picture the note does not name takes the folder’s word');
+    assert.equal(by['Mine/a.png'].source, '', 'the note speaks for its own folder only');
+    assert.deepEqual(Object.keys(found.pictureNotes).sort(), ['Mine/Pinterest/not here.png', 'Mine/Pinterest/pin 1.png', 'Mine/Pinterest/pin 2.png'],
+      'names that lead elsewhere, and entries that are not details, are passed over');
+    assert.equal(found.problems.length, 0);
+
+    // The owner settles one pin: their word is written in details.json and stands above the note.
+    await saveDetails(lib, 'picture', 'Mine/Pinterest/pin 2.png', { rights: 'licensed', licence: 'email from the photographer' }, found.defaults, found.pictureNotes);
+    // Saying "not settled" for a pin the note already calls unsettled needs nothing written.
+    await saveDetails(lib, 'picture', 'Mine/Pinterest/pin 1.png', { rights: 'unknown' }, found.defaults, found.pictureNotes);
+    found = await scanLibrary(lib); by = Object.fromEntries(found.pictures.map(p => [p.file, p]));
+    assert.equal(by['Mine/Pinterest/pin 2.png'].rights, 'licensed');
+    assert.equal(by['Mine/Pinterest/pin 2.png'].source, 'https://www.pinterest.com/pin/2/');
+    assert.equal(by['Mine/Pinterest/pin 1.png'].rights, 'unknown');
+    assert.deepEqual(Object.keys((await loadDetails(lib)).pictures), ['Mine/Pinterest/pin 2.png']);
+    assert.equal(readFileSync(path.join(lib, 'Mine', 'Pinterest', FOLDER_FILE), 'utf8'), note, 'the note itself is never written by the app');
+  } finally { rmSync(lib, { recursive: true, force: true }); }
+});

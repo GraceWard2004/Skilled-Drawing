@@ -10,7 +10,9 @@
 //                                 (the file itself is the body; never replaces anything)
 //   PUT  /api/details             write where a picture (or a folder of them) came from   — this computer only
 //   POST /api/rescan              look at the library folder again                         — this computer only
+//   POST /api/open-folder         open the library folder in File Explorer (or Finder)       — this computer only
 //   GET  /pictures/<id>           the picture file itself
+import { spawn } from 'node:child_process';
 import http from 'node:http';
 import { createReadStream, promises as fs, readFileSync } from 'node:fs';
 import os from 'node:os';
@@ -45,6 +47,18 @@ const CANNOT_WRITE = {
 class Refusal extends Error { constructor(status, message) { super(message); this.status = status; } }
 const refuse = (status, message) => { throw new Refusal(status, message); };
 
+/** Opens a folder in the computer's own file manager. Resolves to whether that could be started. */
+export function openInFileManager(dir) {
+  const [command, args] = process.platform === 'win32' ? ['explorer.exe', [dir]] : process.platform === 'darwin' ? ['open', [dir]] : ['xdg-open', [dir]];
+  return new Promise(resolve => {
+    try {
+      const child = spawn(command, args, { stdio: 'ignore', detached: true });
+      child.on('error', () => resolve(false));
+      child.on('spawn', () => { child.unref(); resolve(true); });
+    } catch { resolve(false); }
+  });
+}
+
 /** The addresses of this computer on the local network (for opening the app on a phone or tablet on the same Wi-Fi). */
 export function localAddresses() {
   return Object.values(os.networkInterfaces()).flat().filter(n => n && n.family === 'IPv4' && !n.internal).map(n => n.address);
@@ -56,13 +70,16 @@ export function localAddresses() {
  * @param {string} [options.dataDir]    where the app keeps what it can always rebuild
  * @param {string} [options.webDir]     the app's own pages
  * @param {string[]} [options.hosts]    extra host names this server answers to (the computer's Wi-Fi addresses)
+ * @param {string[]} [options.notices]  sentences for the owner about the library, shown on its pages (this computer only)
+ * @param {(dir:string)=>Promise<boolean>} [options.openFolder] opens the library folder for the owner
  * @param {number} [options.addLimit]   the largest picture file "Add pictures" takes, in bytes
  */
-export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'web'), hosts = [], addLimit = ADD_LIMIT, log = () => {} } = {}) {
+export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = path.join(ROOT, 'data'), webDir = path.join(ROOT, 'web'), hosts = [], addLimit = ADD_LIMIT, log = () => {},
+  notices = [], openFolder = openInFileManager } = {}) {
   libraryDir = path.resolve(libraryDir); dataDir = path.resolve(dataDir); webDir = path.resolve(webDir);
   const allowedHosts = new Set(['localhost', '127.0.0.1', '[::1]', ...hosts.map(h => h.toLowerCase())]);
   const cacheFile = path.join(dataDir, 'library-cache.json');
-  let library = { pictures: [], byId: new Map(), summary: summarise([]), problems: [], scannedAt: null, details: null, defaults: {} }, sizeCache = null, scanning = null;
+  let library = { pictures: [], byId: new Map(), summary: summarise([]), problems: [], scannedAt: null, details: null, defaults: {}, pictureNotes: {} }, sizeCache = null, scanning = null;
   /** Pictures added since the library was last read: { file, folder, bytes }. Until then they are known only here. */
   const added = [];
   // One change to the library folder at a time: two that overlap could each undo part of the other.
@@ -80,7 +97,7 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
       const found = await scanLibrary(libraryDir, { cache: sizeCache });
       sizeCache = found.cache; added.splice(0, before);
       library = { pictures: found.pictures, byId: new Map(found.pictures.map(p => [p.id, p])), summary: summarise(found.pictures),
-        problems: found.problems, scannedAt: new Date().toISOString(), details: found.details, defaults: found.defaults };
+        problems: found.problems, scannedAt: new Date().toISOString(), details: found.details, defaults: found.defaults, pictureNotes: found.pictureNotes };
       try { await fs.mkdir(dataDir, { recursive: true }); await fs.writeFile(cacheFile, JSON.stringify(Object.fromEntries(sizeCache))); } catch { /* a cache that cannot be written is only slower next time */ }
       log(`Library: ${library.pictures.length} picture${library.pictures.length === 1 ? '' : 's'} in ${library.summary.sets.length} set${library.summary.sets.length === 1 ? '' : 's'}.`);
       return library;
@@ -140,7 +157,7 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
 
     if (route === '/api/library' && method === 'GET') {
       return send(res, 200, { ...library.summary, problems: library.problems.slice(0, 40), problemCount: library.problems.length, scannedAt: library.scannedAt,
-        canEdit: canEdit(req), ...(canEdit(req) ? { folder: libraryDir, folderDetails: library.details ? folderDetails(library.details, library.defaults) : {}, addLimit } : {}), rightsKinds: RIGHTS });
+        canEdit: canEdit(req), ...(canEdit(req) ? { folder: libraryDir, folderDetails: library.details ? folderDetails(library.details, library.defaults) : {}, addLimit, notices } : {}), rightsKinds: RIGHTS });
     }
 
     if (route === '/api/pictures' && method === 'GET') {
@@ -183,12 +200,12 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
         added.push({ file: answer.file, folder: answer.folder, bytes: bytes.length });
         // What the owner said about the pictures being added (where they came from, whose they are) is written for
         // the picture itself, and only where it differs from what its folders already say.
-        const said = detailsFor(answer.file, { folders: library.details?.folders || {}, pictures: {} }, library.defaults), values = {};
+        const said = detailsFor(answer.file, { folders: library.details?.folders || {}, pictures: {} }, library.defaults, library.pictureNotes), values = {};
         const source = (asked.get('source') || '').trim(), rights = asked.get('rights');
         if (source && source !== said.source) values.source = source;
         if (RIGHTS.includes(rights) && rights !== said.rights) values.rights = rights;
         if (Object.keys(values).length) {
-          try { await saveDetails(libraryDir, 'picture', answer.file, values, library.defaults); } catch { answer.noted = false; }
+          try { await saveDetails(libraryDir, 'picture', answer.file, values, library.defaults, library.pictureNotes); } catch { answer.noted = false; }
         }
         return answer;
       }));
@@ -207,8 +224,8 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
         key = String(body.folder || '');
         if (!key || !library.pictures.some(p => p.folder === key || p.folder.startsWith(key + '/'))) refuse(404, 'There is no folder of that name with pictures in it.');
       } else refuse(400, 'Say whether this is for a picture or for a folder.');
-      const details = await oneAtATime(() => saveDetails(libraryDir, body.target, key, body.values, library.defaults));
-      for (const p of library.pictures) Object.assign(p, detailsFor(p.file, details, library.defaults));
+      const details = await oneAtATime(() => saveDetails(libraryDir, body.target, key, body.values, library.defaults, library.pictureNotes));
+      for (const p of library.pictures) Object.assign(p, detailsFor(p.file, details, library.defaults, library.pictureNotes));
       library.summary = summarise(library.pictures); library.details = details;
       return send(res, 200, { saved: true, target: body.target, ...(body.target === 'picture' ? { picture: visible(library.byId.get(body.id), req) } : { folder: key }) });
     }
@@ -219,6 +236,14 @@ export function createApp({ libraryDir = path.join(ROOT, 'library'), dataDir = p
       await readJson(req);
       await rescan();
       return send(res, 200, { ...library.summary, problemCount: library.problems.length, scannedAt: library.scannedAt });
+    }
+
+    if (route === '/api/open-folder' && method === 'POST') {
+      ownRequest(req);
+      if (!canEdit(req)) refuse(403, 'The library folder can be opened on the computer that holds it.');
+      await readJson(req);
+      await fs.mkdir(libraryDir, { recursive: true });
+      return send(res, 200, { opened: Boolean(await openFolder(libraryDir)), folder: libraryDir });
     }
     return refuse(method === 'GET' || method === 'HEAD' ? 404 : 405, 'There is nothing at this address.');
   }

@@ -4,7 +4,7 @@ Practice for the hand and the eye. The app shows you random pictures from your o
 for a set time, and gives you tools for looking harder at any one of them: its big value shapes, its simple
 lines, its colours and a way to mix them, a grid.
 
-**This is an early working version (0.2, 30 November 2026): the idea in a form that runs.** It runs on your own
+**This is an early working version (0.3, 1 December 2026): the idea in a form that runs.** It runs on your own
 computer. Nothing is published, there are no accounts, and nothing is sent anywhere.
 
 > Continuing this work in a new chat? Read **[docs/HANDOFF.md](docs/HANDOFF.md)** first.
@@ -19,13 +19,22 @@ instead and type the address the window shows into the phone’s browser. Both d
 
 You need [Node.js](https://nodejs.org) 22 or newer (free). Nothing else is installed: the app has no libraries.
 
+**Where your pictures live:** in one folder that every copy of the app uses, `Skilled Drawing library` in your own
+user folder (on Windows `C:\Users\<your name>\Skilled Drawing library`). The first start makes it, with the starter
+set in it. A newer copy of the app, unpacked into a new folder, finds your pictures there by itself. On the
+**Library** page, **Open the library folder** opens it in File Explorer.
+
+**Coming from version 0.2?** Your pictures are still in the `library` folder inside the old app folder. Copy
+everything inside that old `library` folder into the new library folder once (see
+[docs/LIBRARY.md](docs/LIBRARY.md#coming-from-version-02)). The app never moves them itself.
+
 On a Mac or Linux: `npm start` (or `npm run wifi`).
 
 ## Put your pictures in
 
 Open **Library** in the app and press **Add pictures**. Choose picture files that are on your computer (or drop
 them onto the page) and say which set they belong to: `Figure`, `Hands`, `Objects`… The app puts a copy of each
-into its `library` folder. Your own files stay where they are, and nothing already in the library is ever
+into your library folder. Your own files stay where they are, and nothing already in the library is ever
 replaced.
 
 The library is an ordinary folder, so you can also arrange it by hand: make a folder for each set, put pictures
@@ -35,15 +44,15 @@ in, then press **Look for new pictures** on the Library page.
 The app does not collect pins for you. [docs/LIBRARY.md](docs/LIBRARY.md) has the steps and the reasons, and says
 what may and may not be shown to other people.
 
-Your pictures stay on your computer: this project leaves everything in `library` out of GitHub except the
-starter set.
+Your pictures stay on your computer. They are not in this project's folder at all, and this project leaves
+everything in its own `library` folder out of GitHub except the starter set.
 
 The folder `Basic forms` came with the app: fifteen plain forms under one light, made by the app’s own code, so
 there is something to draw from the first time.
 
 ## What it does today
 
-- **Timed sessions.** Choose one or more sets (and tags inside a set), choose a rhythm (30 seconds × 10, a
+- **Timed sessions.** Choose **Random** (a mix of every set), or one or more sets (and tags inside a set), choose a rhythm (30 seconds × 10, a
   life-class warm-up, or your own), start. Pictures you have not drawn lately come first.
 - **While drawing:** pause, skip, go back; flip, grey, squint (blur), two/three/five flat values, grids; a soft
   tick; full screen. The controls fade while you draw. Keyboard, mouse and touch.
@@ -61,8 +70,6 @@ there is something to draw from the first time.
 - Not a website or a store app. It runs where you start it.
 - Not checked on a real phone, in Safari or Firefox, or by hand on Windows (see the hand-off page for what was checked).
 - Pictures are added on the computer that runs the app, not from a phone.
-- A newer copy of the app is a new folder with an empty library. Copy your `library` folder across, or keep
-  starting the app from the folder that has your pictures.
 - No small copies of pictures: a library page shows the full files, which is slow for a very large library.
 - The study tools read light and dark only. They do not know what a picture shows.
 - The paint mixing is a rough model for study, not a measured match.
@@ -88,7 +95,7 @@ a browser for it, which the app itself does not use; the first lines of `tools/j
 server/      the small server: reads the library, hands the pages to the browser
 web/         the pages (plain JavaScript, no build step)
 web/core/    the arithmetic: sessions, value groups and lines, paint mixing
-library/     your pictures (and details.json, written by the app)
+library/     the starter set, copied into your library folder the first time (your pictures are not here)
 tools/       the starter-picture maker and the browser journey
 tests/       the unit tests
 docs/        the idea, the library guide, the hand-off page
