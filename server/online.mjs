@@ -17,30 +17,64 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { rng, shuffle } from '../web/core/session-core.js';
 
-/** The categories, and the words each searches with. A session picks among the words, and among the result pages. */
+/**
+ * The categories, and the words each searches with: studio pictures, plain grounds, one subject (the owner wants clean,
+ * centred references like their own pins, not snapshots). A session picks among the words, and among the result pages.
+ * `clean`: the browser judges each picture and keeps only clean ones (web/core/clean.js); a landscape has no plain ground.
+ * `orientation`: Unsplash is asked for upright pictures where people stand or sit.
+ */
 export const ONLINE_SETS = [
-  { id: 'Portrait', words: ['portrait', 'face portrait', 'old man portrait', 'old woman portrait', 'character portrait', 'profile face',
-    'black and white portrait', 'freckles portrait', 'bearded man', 'child portrait', 'portrait natural light', 'face expression'] },
-  { id: 'Figure', words: ['full body pose', 'fashion model standing', 'person sitting', 'woman in dress', 'man in suit', 'costume',
-    'historical costume', 'uniform', 'ballerina pose', 'model posing', 'person reading', 'street style'] },
-  { id: 'Action', words: ['dancer', 'ballet dancer', 'dance jump', 'contemporary dance', 'martial arts', 'boxing', 'running',
-    'gymnastics', 'horse riding', 'skateboarding', 'athlete', 'fencing'] },
-  { id: 'Hands', words: ['hands', 'hand gesture', 'hands holding', 'old hands', 'hand close up', 'hands together', 'feet'] },
-  { id: 'Animals', words: ['horse', 'cat', 'dog', 'owl', 'bird of prey', 'deer', 'wolf', 'fox', 'lion', 'bird', 'cow', 'rabbit'] },
-  { id: 'Landscape', words: ['landscape', 'mountains', 'misty forest', 'snow landscape', 'sea coast', 'old street', 'countryside',
-    'trees', 'river', 'clouds', 'village', 'desert'] },
-  { id: 'Objects', words: ['still life', 'fruit', 'flowers in vase', 'vintage objects', 'pottery', 'shoes', 'drapery fabric',
-    'glass bottles', 'skull', 'teapot', 'old tools', 'seashells'] },
+  { id: 'Portrait', clean: true, orientation: 'portrait', words: ['portrait black background', 'studio portrait', 'portrait dark background',
+    'old man portrait black background', 'old woman portrait studio', 'face close up studio', 'character portrait studio', 'portrait grey background',
+    'profile portrait studio', 'bearded man portrait studio', 'child portrait studio', 'portrait dramatic light'] },
+  { id: 'Figure', clean: true, orientation: 'portrait', words: ['full body studio', 'fashion model studio', 'model posing studio full body',
+    'woman in dress studio', 'man in suit studio', 'costume studio', 'historical costume studio', 'ballerina studio pose', 'person sitting studio',
+    'standing pose white background', 'model grey background', 'full body portrait black background'] },
+  { id: 'Action', clean: true, words: ['dancer studio', 'ballet dancer studio', 'dance jump studio', 'contemporary dancer black background',
+    'martial arts studio', 'boxing studio', 'athlete studio', 'gymnast studio', 'dancer white background', 'jump studio', 'fencing studio', 'breakdance studio'] },
+  { id: 'Hands', clean: true, words: ['hands isolated', 'hand black background', 'hand gesture studio', 'hands white background', 'hands holding studio',
+    'old hands studio', 'hand pose', 'hands dark background', 'feet isolated'] },
+  { id: 'Animals', clean: true, words: ['horse portrait', 'cat portrait studio', 'dog portrait studio', 'owl portrait', 'bird isolated',
+    'animal portrait black background', 'horse black background', 'fox portrait', 'lion portrait', 'rabbit studio', 'parrot portrait', 'deer portrait'] },
+  { id: 'Landscape', clean: false, words: ['minimal landscape', 'misty mountains', 'lone tree', 'snow landscape minimal', 'foggy forest', 'seascape minimal',
+    'mountain lake', 'desert dunes', 'rolling hills', 'winter trees fog', 'calm sea horizon', 'mountain peak'] },
+  { id: 'Objects', clean: true, words: ['still life dark background', 'fruit isolated', 'object white background', 'still life studio', 'vintage object isolated',
+    'flower dark background', 'skull studio', 'glass bottle studio', 'pottery isolated', 'shoes studio', 'teapot isolated', 'seashell isolated'] },
 ];
 
 const OPENVERSE = 'https://api.openverse.org/v1/images/';
+/**
+ * Openverse finds by loose tags (a wristwatch on black comes up for "hand black background", bees for "portrait"), so
+ * its pictures must say, in their own title or tags, that they show what the category is about, and nothing that
+ * says they are something else. Unsplash's own search is good enough not to need this.
+ */
+const PEOPLE = 'portrait|face|faces|man|men|woman|women|girl|boy|person|people|model|child|kid|lady|gentleman|beard|elderly|senior|actor|actress|selfportrait|headshot';
+const NOT_PEOPLE = 'bee|bees|insect|insects|bug|spider|butterfly|cat|dog|bird|animal|flower|flowers|watch|clock|car|food|nebula|galaxy|space|toy|doll|statue|mannequin';
+export const SUBJECT_WORDS = {
+  Portrait: { needs: PEOPLE, avoid: NOT_PEOPLE },
+  Figure: { needs: PEOPLE + '|body|pose|posing|fashion|costume|dress|suit|dancer|ballerina', avoid: NOT_PEOPLE },
+  Action: { needs: 'dance|dancer|dancing|ballet|ballerina|jump|jumping|leap|martial|karate|kungfu|taekwondo|judo|boxing|boxer|athlete|gymnast|gymnastics|acrobat|run|runner|running|sport|fencing|breakdance|yoga|parkour|capoeira', avoid: 'bee|insect|bird|nebula|galaxy|toy|doll|dog|dogs|puppy|cat|cats|kitten|pet|pets|microphone|mic|concert|guitar' },
+  Hands: { needs: 'hand|hands|finger|fingers|palm|fist|feet|foot|toes|grip|gesture', avoid: 'watch|wristwatch|clock|clocks|handbag|handle|handmade|handwriting|handwritten|bee|insect|nebula' },
+  Animals: { needs: 'animal|animals|horse|horses|cat|cats|kitten|dog|dogs|puppy|owl|bird|birds|fox|lion|rabbit|bunny|parrot|deer|wolf|eagle|hawk|falcon|pet|wildlife|tiger|bear|cow|goat|sheep', avoid: 'toy|statue|sculpture|logo|cartoon' },
+  Objects: { needs: 'still|stilllife|fruit|fruits|apple|lemon|pear|vase|bottle|glass|skull|pottery|pot|jar|shoe|shoes|teapot|shell|seashell|object|objects|flower|flowers|cup|bowl|candle|book|books', avoid: PEOPLE },
+  Landscape: null,
+};
+const wordsIn = text => new Set(String(text || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim().split(' '));
+/** Does an Openverse result say, in its title or tags, that it shows the category's subject (and nothing that rules it out)? */
+export function about(result, set) {
+  const rule = SUBJECT_WORDS[set];
+  if (!rule) return true;
+  const said = new Set([...wordsIn(result.title), ...(Array.isArray(result.tags) ? result.tags.flatMap(t => [...wordsIn(t?.name)]) : [])]);
+  const has = list => list.split('|').some(word => said.has(word));
+  return has(rule.needs) && !has(rule.avoid);
+}
 const OPENVERSE_SOURCES = 'flickr,stocksnap,wordpress,nappy';
 const UNSPLASH = 'https://api.unsplash.com/search/photos';
 /** Unsplash asks for these on every link back to it. */
 const UTM = 'utm_source=skilled_drawing&utm_medium=referral';
 /** Requests say only what kind of program is asking: no name, address or project. */
 const AGENT = 'drawing-practice-app/0.4';
-const KNOWN_LIMIT = 6000, PAGE_LIMIT = { unsplash: 30, openverse: 12 }, IMAGE_LIMIT = 40 * 1024 * 1024, WAIT = 20000;
+const MAKER_LIMIT = 3, KNOWN_LIMIT = 6000, PAGE_LIMIT = { unsplash: 30, openverse: 12 }, IMAGE_LIMIT = 40 * 1024 * 1024, WAIT = 20000;
 
 /** Something the owner should be told in words. */
 export class OnlineTrouble extends Error { constructor(message, status = 502) { super(message); this.status = status; } }
@@ -57,6 +91,8 @@ export function fromUnsplash(result, set) {
     name: String(result.alt_description || result.description || 'A photograph').slice(0, 200),
     // Unsplash's own address, sized for a screen (its rules: shown from there, resized only with its own options).
     src: withQuery(result.urls.raw, 'w=2000&fit=max&q=80&fm=jpg'), width: result.width, height: result.height,
+    // A tiny copy (a few kilobytes) that the browser reads to judge whether the picture is clean, before showing it.
+    thumb: withQuery(result.urls.raw, 'w=160&fit=max&q=60&fm=jpg'),
     credit: name, creditUrl: result.user?.links?.html ? withQuery(result.user.links.html, UTM) : '',
     sourceUrl: result.links?.html ? withQuery(result.links.html, UTM) : '', providerUrl: 'https://unsplash.com/?' + UTM,
     licence: 'Unsplash Licence', licenceUrl: 'https://unsplash.com/license', rights: 'licensed',
@@ -70,6 +106,7 @@ export function fromOpenverse(result, set) {
   return {
     id: 'openverse-' + result.id, online: true, provider: 'Openverse', set, tags: [],
     name: String(result.title || 'A picture').slice(0, 200), src: '/online/openverse-' + encodeURIComponent(result.id),
+    thumb: '/online/openverse-' + encodeURIComponent(result.id),
     width: result.width, height: result.height,
     credit: String(result.creator || 'Unknown maker').slice(0, 120), creditUrl: /^https?:\/\//.test(result.creator_url || '') ? result.creator_url : '',
     sourceUrl: /^https?:\/\//.test(result.foreign_landing_url || '') ? result.foreign_landing_url : '', providerUrl: 'https://openverse.org/',
@@ -117,17 +154,18 @@ export function createOnline({ settingsFile, fetch: get = globalThis.fetch, envK
 
   /** One page of results for one search word. Remembers how many pages there are, to choose among them next time. */
   async function search(provider, set, word, page) {
+    const orientation = ONLINE_SETS.find(s => s.id === set)?.orientation;
     const key = `${provider}|${word}`;
     if (provider === 'unsplash') {
-      const answer = await ask(`${UNSPLASH}?${new URLSearchParams({ query: word, page: String(page), per_page: '30', content_filter: 'high' })}`,
+      const answer = await ask(`${UNSPLASH}?${new URLSearchParams({ query: word, page: String(page), per_page: '30', content_filter: 'high', ...(orientation ? { orientation } : {}) })}`,
         { Authorization: `Client-ID ${await unsplashKey()}`, 'Accept-Version': 'v1' }, 'Unsplash');
       pages.set(key, Math.max(1, Math.min(PAGE_LIMIT.unsplash, Number(answer.total_pages) || 1)));
       return (answer.results || []).map(r => fromUnsplash(r, set)).filter(Boolean);
     }
     const answer = await ask(`${OPENVERSE}?${new URLSearchParams({ q: word, page: String(page), page_size: '20', license_type: 'commercial,modification',
-      mature: 'false', source: OPENVERSE_SOURCES })}`, {}, 'Openverse');
+      mature: 'false', source: OPENVERSE_SOURCES, ...(orientation ? { aspect_ratio: 'tall' } : {}) })}`, {}, 'Openverse');
     pages.set(key, Math.max(1, Math.min(PAGE_LIMIT.openverse, Number(answer.page_count) || 1)));
-    return (answer.results || []).map(r => fromOpenverse(r, set)).filter(Boolean);
+    return (answer.results || []).filter(r => about(r, set)).map(r => fromOpenverse(r, set)).filter(Boolean);
   }
 
   /** Which place is searched: Unsplash when there is a key, otherwise Openverse. */
@@ -142,6 +180,8 @@ export function createOnline({ settingsFile, fetch: get = globalThis.fetch, envK
     const chosen = ONLINE_SETS.filter(s => !sets.length || sets.includes(s.id));
     if (!chosen.length) throw new OnlineTrouble('Choose one of the categories.', 400);
     const random = rng(seed), skip = new Set(seen), out = [], from = await provider();
+    // A photographer's whole shoot is not a session: at most a few of anyone's pictures each time.
+    const makers = new Map(), usable = p => !skip.has(p.id) && (makers.get(p.credit) || 0) < MAKER_LIMIT;
     // Searches per session are few (Openverse without a key, and Unsplash's free key, both limit how often they are
     // asked): a category with nothing waiting is searched while the budget lasts, and otherwise waits its turn.
     let place = from, note = '', budget = from === 'unsplash' ? 6 : 4;
@@ -149,7 +189,7 @@ export function createOnline({ settingsFile, fetch: get = globalThis.fetch, envK
     const want = Math.max(1, Math.min(60, Math.round(Number(count)) || 10));
     for (let round = 0, stuck = 0; out.length < want && stuck < order.length; round++) {
       const turn = order[round % order.length], pool = pools.get(`${place}|${turn.set.id}`) || [];
-      let picture = pool.find(p => !skip.has(p.id));
+      let picture = pool.find(usable);
       if (!picture && turn.tried.size < 3 && budget > 0) {
         budget--;
         // A word this session has not tried, on a page chosen at random among those there are.
@@ -166,12 +206,12 @@ export function createOnline({ settingsFile, fetch: get = globalThis.fetch, envK
         }
         const fresh = shuffle(found.filter(p => !skip.has(p.id) && !pool.some(q => q.id === p.id)), seed + word + page);
         pool.push(...fresh); pools.set(`${place}|${turn.set.id}`, pool);
-        picture = pool.find(p => !skip.has(p.id));
+        picture = pool.find(usable);
       }
       if (!picture) { stuck++; continue; }
       stuck = 0;
       pool.splice(pool.indexOf(picture), 1);
-      skip.add(picture.id); remember(picture); out.push(picture);
+      skip.add(picture.id); remember(picture); out.push(picture); makers.set(picture.credit, (makers.get(picture.credit) || 0) + 1);
     }
     if (!out.length) throw new OnlineTrouble('No new pictures were found just now. Try another category, or again later.', 404);
     log(`From the internet: ${out.length} picture${out.length === 1 ? '' : 's'} (${place === 'unsplash' ? 'Unsplash' : 'Openverse'}).`);
@@ -203,7 +243,7 @@ export function createOnline({ settingsFile, fetch: get = globalThis.fetch, envK
 
   async function status() {
     const own = (await readSettings()).unsplashKey;
-    return { sets: ONLINE_SETS.map(s => ({ id: s.id, title: s.id, words: s.words })), provider: (await provider()) === 'unsplash' ? 'Unsplash' : 'Openverse',
+    return { sets: ONLINE_SETS.map(s => ({ id: s.id, title: s.id, clean: s.clean, words: s.words })), provider: (await provider()) === 'unsplash' ? 'Unsplash' : 'Openverse',
       unsplash: { ready: Boolean(envKey || own), from: envKey ? 'start' : own ? 'settings' : '', ending: (envKey || own || '').slice(-4) } };
   }
 

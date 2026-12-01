@@ -7,7 +7,7 @@ import http from 'node:http';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createOnline, fromUnsplash, fromOpenverse, shown, isOnlineId, ONLINE_SETS, OnlineTrouble } from '../server/online.mjs';
+import { createOnline, fromUnsplash, fromOpenverse, shown, isOnlineId, about, ONLINE_SETS, OnlineTrouble } from '../server/online.mjs';
 import { createApp, localAddresses } from '../server/server.mjs';
 import { picture } from '../tools/png.mjs';
 
@@ -29,7 +29,7 @@ function internet({ trouble = {} } = {}) {
     if (url.host === 'api.openverse.org') {
       const results = Array.from({ length: 20 }, () => {
         const id = `ov-${String(++n).padStart(5, '0')}-x`;
-        return { id, title: `${url.searchParams.get('q')} ${n}`, creator: 'A Maker', creator_url: 'https://www.flickr.com/people/maker', url: `https://img.example/${id}.png`,
+        return { id, title: `${url.searchParams.get('q')} ${n}`, creator: `Maker ${n % 11}`, creator_url: 'https://www.flickr.com/people/maker', url: `https://img.example/${id}.png`,
           width: n % 7 ? 400 : null, height: 600, license: 'by', license_version: '2.0', license_url: 'https://creativecommons.org/licenses/by/2.0/', foreign_landing_url: 'https://www.flickr.com/photos/maker/' + n };
       });
       return Response.json({ result_count: 240, page_count: 12, results });
@@ -40,7 +40,7 @@ function internet({ trouble = {} } = {}) {
       const results = Array.from({ length: Number(url.searchParams.get('per_page')) || 30 }, () => {
         const id = `us${String(++n).padStart(6, '0')}`;
         return { id, width: 3000, height: 4000, alt_description: 'a person dancing', urls: { raw: `https://images.unsplash.com/photo-${id}?ixid=M3x1&ixlib=rb-4.0.3` },
-          links: { html: `https://unsplash.com/photos/${id}`, download_location: `https://api.unsplash.com/photos/${id}/download` }, user: { name: 'Ana Photographer', links: { html: 'https://unsplash.com/@ana' } } };
+          links: { html: `https://unsplash.com/photos/${id}`, download_location: `https://api.unsplash.com/photos/${id}/download` }, user: { name: `Photographer ${n % 13}`, links: { html: 'https://unsplash.com/@ana' } } };
       });
       return Response.json({ total: 5000, total_pages: 167, results });
     }
@@ -54,6 +54,7 @@ test('an Unsplash photograph is shown from Unsplash, resized with its own option
     links: { html: 'https://unsplash.com/photos/abc123' }, user: { name: 'Ana', links: { html: 'https://unsplash.com/@ana' } } }, 'Hands');
   assert.equal(p.id, 'unsplash-abc123'); assert.ok(isOnlineId(p.id));
   assert.equal(p.src, 'https://images.unsplash.com/photo-1?ixid=M3x1&w=2000&fit=max&q=80&fm=jpg', 'the ixid stays, as Unsplash asks');
+  assert.equal(p.thumb, 'https://images.unsplash.com/photo-1?ixid=M3x1&w=160&fit=max&q=60&fm=jpg', 'a tiny copy to judge it by, from Unsplash too');
   assert.equal(p.credit, 'Ana'); assert.equal(p.creditUrl, 'https://unsplash.com/@ana?utm_source=skilled_drawing&utm_medium=referral');
   assert.match(p.providerUrl, /^https:\/\/unsplash\.com\/\?utm_source=skilled_drawing&utm_medium=referral$/);
   assert.equal(p.set, 'Hands'); assert.equal(p.name, 'two hands');
@@ -64,9 +65,21 @@ test('an Openverse picture comes through this app, names its work, maker and lic
   const p = fromOpenverse({ id: '1f2e-33', title: 'Dancer', creator: 'Bo', creator_url: 'https://www.flickr.com/people/bo', url: 'https://live.staticflickr.com/1/2.jpg',
     width: 800, height: 600, license: 'by-sa', license_version: '2.0', license_url: 'https://creativecommons.org/licenses/by-sa/2.0/', foreign_landing_url: 'https://www.flickr.com/photos/bo/2' }, 'Action');
   assert.equal(p.src, '/online/openverse-1f2e-33'); assert.equal(p.licence, 'CC BY-SA 2.0'); assert.equal(p.credit, 'Bo');
+  assert.equal(p.thumb, p.src, 'judged from the picture itself, which the browser then already has');
   assert.equal(shown(p).origin, undefined, 'the browser is not told where this server fetches it');
   assert.equal(fromOpenverse({ ...p, id: 'zz', url: 'javascript:alert(1)', width: 1, height: 1 }, 'Action'), null);
   assert.equal(fromOpenverse({ id: 'pd-1', url: 'https://x.example/a.jpg', width: 5, height: 5, license: 'pdm' }, 'Objects').licence, 'PDM');
+});
+
+test('an Openverse picture must say it shows the category’s subject: no wristwatch for Hands, no bee for a Portrait', () => {
+  const tags = (...names) => names.map(name => ({ name }));
+  assert.equal(about({ title: 'Watch on black', tags: tags('watch', 'hands', 'blackbackground') }, 'Hands'), false, 'a watch has hands too');
+  assert.equal(about({ title: 'Open palm', tags: tags('hand', 'studio') }, 'Hands'), true);
+  assert.equal(about({ title: 'Bumblebee portrait', tags: tags('bee', 'macro') }, 'Portrait'), false);
+  assert.equal(about({ title: 'Old fisherman', tags: tags('portrait', 'man', 'beard') }, 'Portrait'), true);
+  assert.equal(about({ title: 'IMG_2041', tags: [] }, 'Portrait'), false, 'saying nothing is not enough');
+  assert.equal(about({ title: 'Lemons', tags: tags('stilllife', 'fruit', 'woman') }, 'Objects'), false, 'objects are things, not people');
+  assert.equal(about({ title: 'Anything at all' }, 'Landscape'), true, 'a landscape is not checked this way');
 });
 
 test('without a key Openverse is searched: photograph sites only, licences that allow changes, nothing mature, and nothing about the owner', async () => {
@@ -78,6 +91,7 @@ test('without a key Openverse is searched: photograph sites only, licences that 
   assert.equal(asked.url.searchParams.get('source'), 'flickr,stocksnap,wordpress,nappy', 'no museums or archives');
   assert.equal(asked.url.searchParams.get('license_type'), 'commercial,modification');
   assert.equal(asked.url.searchParams.get('mature'), 'false');
+  assert.equal(asked.url.searchParams.get('aspect_ratio'), null, 'hands come in any shape');
   assert.ok(ONLINE_SETS.find(s => s.id === 'Hands').words.includes(asked.url.searchParams.get('q')));
   assert.equal(asked.headers['User-Agent'], 'drawing-practice-app/0.4', 'the request says what kind of program asks, and no name');
   assert.ok(answer.pictures.every(p => p.set === 'Hands' && p.width > 0 && p.src.startsWith('/online/openverse-') && !('origin' in p)));
@@ -122,6 +136,9 @@ test('the Unsplash key is checked with Unsplash, kept on this computer, never to
   assert.equal(asked.url.host, 'api.unsplash.com'); assert.equal(asked.headers.Authorization, `Client-ID ${GOOD_KEY}`);
   assert.equal(asked.url.searchParams.get('content_filter'), 'high'); assert.equal(asked.url.searchParams.get('per_page'), '30');
   assert.ok(answer.pictures.every(p => p.src.startsWith('https://images.unsplash.com/') && p.provider === 'Unsplash'));
+  assert.equal(asked.url.searchParams.get('orientation'), null, 'action is asked in any shape');
+  await online.choose({ sets: ['Portrait'], count: 2, seed: 's5b' });
+  assert.equal(net.calls.at(-1).url.searchParams.get('orientation'), 'portrait', 'people standing or sitting are asked upright');
 
   const again = createOnline({ settingsFile: file, fetch: net.fetch });
   assert.equal((await again.status()).provider, 'Unsplash', 'the key is found again after a restart');
@@ -161,6 +178,7 @@ test('through the app: sessions from the internet, a picture passed through, the
   try {
     const status = await ask(port, '/api/online');
     assert.equal(status.json.provider, 'Openverse'); assert.equal(status.json.sets.length, 7); assert.equal(status.json.canEdit, true);
+    assert.deepEqual(status.json.sets.filter(s => !s.clean).map(s => s.id), ['Landscape'], 'every category but Landscape is judged for cleanness');
     const session = await ask(port, '/api/online/session', { method: 'POST', body: { sets: ['Hands'], count: 3, seed: 'x', seen: ['openverse-zzzz', 'p-not-online', 7] } });
     assert.equal(session.status, 200); assert.equal(session.json.pictures.length, 3);
     const one = session.json.pictures[0];
@@ -189,4 +207,16 @@ test('through the app: sessions from the internet, a picture passed through, the
       assert.equal((await ask(wport, '/api/online/session', { method: 'POST', body: { sets: ['Animals'], count: 2 }, host: address })).status, 200, 'but can draw from the internet');
     } finally { await wifi.close(); }
   } finally { await app.close(); }
+});
+
+test('a session takes at most a few pictures from any one photographer', async () => {
+  let n = 0;
+  const oneShoot = async address => {
+    const url = new URL(address);
+    return Response.json({ page_count: 12, results: Array.from({ length: 20 }, () => ({ id: `shoot-${++n}-x`, title: 'portrait of a model', creator: n % 20 < 16 ? 'Same Photographer' : `Other ${n}`,
+      url: `https://img.example/${n}.png`, width: 400, height: 600, license: 'by', license_version: '2.0' })) });
+  };
+  const online = createOnline({ settingsFile: path.join(work, 'h', 'settings.json'), fetch: oneShoot });
+  const answer = await online.choose({ sets: ['Portrait'], count: 10, seed: 's7' });
+  assert.ok(answer.pictures.filter(p => p.credit === 'Same Photographer').length <= 3, answer.pictures.map(p => p.credit).join(', '));
 });

@@ -90,8 +90,15 @@ never run out:
 - A picture you have drawn does not come back: this device remembers which ones you had.
 - Each picture names its maker and where it is from, on the drawing screen, the end sheet and the study page. The
   study tools work on them too.
-- They are searched with a handful of words for each category ("ballet dancer", "martial arts", "horse riding" for
-  Action, and so on), on result pages chosen at random.
+- They are searched with studio words for each category ("dancer studio", "ballet dancer studio", "martial arts
+  studio" for Action, and so on), on result pages chosen at random.
+- **Only clean pictures are shown**: one subject, near the middle, on a plain ground, like a good reference pin.
+  Before a session the app looks at a tiny copy of each picture found and passes over the busy ones (it is strict:
+  some good pictures are passed over too, never shown afterwards). Landscapes are not judged this way.
+- At most two pictures of one photographer in a session, so one photo shoot does not fill it.
+- From Openverse, a picture must also say in its own title or tags that it shows the category's subject (a hand, a
+  person, a dancer…), because Openverse finds by loose tags: without this, wristwatches came up for Hands and bees
+  for Portrait. Even so, Openverse gets things wrong now and then. Unsplash's own search is much better.
 
 Where they come from:
 

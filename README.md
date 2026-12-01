@@ -4,7 +4,7 @@ Practice for the hand and the eye. The app shows you random pictures from your o
 for a set time, and gives you tools for looking harder at any one of them: its big value shapes, its simple
 lines, its colours and a way to mix them, a grid.
 
-**This is an early working version (0.4, 1 December 2026): the idea in a form that runs.** It runs on your own
+**This is an early working version (0.5, 1 December 2026): the idea in a form that runs.** It runs on your own
 computer. Nothing is published, there are no accounts, and nothing is sent anywhere.
 
 > Continuing this work in a new chat? Read **[docs/HANDOFF.md](docs/HANDOFF.md)** first.
@@ -56,7 +56,8 @@ there is something to draw from the first time.
 
 - **Pictures from the internet that never run out.** On the start page, **From the internet** offers Portrait,
   Figure, Action, Hands, Animals, Landscape, Objects (or Random). Each session searches for new photographs, one at a
-  time, nothing downloaded in bulk, each named with its maker. They come from Openverse (free, no sign-up) or, once
+  time, nothing downloaded in bulk, each named with its maker. Only clean ones are shown: one subject, near the
+  middle, on a plain ground (the app looks at a tiny copy of each first). They come from Openverse (free, no sign-up) or, once
   you add a free key on the Library page, from Unsplash, whose photographs are much better. See
   [docs/LIBRARY.md](docs/LIBRARY.md#pictures-from-the-internet).
 - **Timed sessions.** Choose **Random** (a mix of every set), or one or more sets (and tags inside a set), choose a rhythm (30 seconds × 10, a

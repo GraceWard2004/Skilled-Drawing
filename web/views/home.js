@@ -2,6 +2,7 @@
 import { $, $$, api, escape, pictureUrl, toast } from '../ui.js';
 import { prefs, savePrefs, practiceLog, drawnBefore, live } from '../state.js';
 import { PRESETS, LIMITS, customSteps, totalSeconds, spoken, logLine, dayKey, shuffle } from '../core/session-core.js';
+import { cleanSession } from '../online.js';
 
 const count = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 
@@ -122,7 +123,7 @@ export async function mount(main, { isCurrent }) {
     $('#sum', main).textContent = `${count(plan.length, 'picture')}, ${spoken(totalSeconds(plan))} in all.`;
     if (internet) {
       ++matchTurn;
-      $('#match', main).textContent = `From the internet: ${prefs.onlineSets.length ? prefs.onlineSets.join(', ') : 'every category, mixed'}. New pictures are searched for each session.`;
+      $('#match', main).textContent = `From the internet: ${prefs.onlineSets.length ? prefs.onlineSets.join(', ') : 'every category, mixed'}. New pictures are searched for each session, and only clean ones are shown: one subject on a plain ground.`;
       return;
     }
 
@@ -163,11 +164,14 @@ export async function mount(main, { isCurrent }) {
     button.disabled = true; note.textContent = 'Choosing pictures…';
     try {
       const seed = String(Date.now()), internet = prefs.from === 'online' && online;
-      if (internet) note.textContent = 'Looking for pictures on the internet…';
-      // From the internet, pictures drawn before are always left out: there are always new ones.
+      if (internet) note.textContent = 'Looking for clean pictures on the internet…';
+      // From the internet, pictures drawn before are always left out (there are always new ones), and only clean ones
+      // are kept: one subject, near the middle, on a plain ground.
       const chosen = internet
-        ? await api('/online/session', { method: 'POST', body: { sets: prefs.onlineSets, count: plan.length, seed, seen: drawnBefore().filter(id => /^(unsplash|openverse)-/.test(id)) } })
+        ? await cleanSession({ sets: prefs.onlineSets, count: plan.length, seed, seen: drawnBefore().filter(id => /^(unsplash|openverse)-/.test(id)),
+          judged: new Set(online.sets.filter(s => s.clean).map(s => s.id)), progress: looked => { note.textContent = `Looking for clean pictures on the internet… ${looked} looked at`; } })
         : await api('/session', { method: 'POST', body: { sets: prefs.sets, tags: prefs.tags, count: plan.length, seed, avoid: prefs.freshFirst ? drawnBefore() : [] } });
+      if (!chosen.pictures.length) throw new Error('No clean pictures were found just now. Try again in a moment, or choose another category.');
       if (chosen.note) toast(chosen.note);
       // A library smaller than the rhythm: the pictures come round again, in a new order each time.
       const pictures = chosen.pictures.slice();

@@ -35,14 +35,16 @@ function internet() {
     if (url.host === 'api.openverse.org') {
       const results = Array.from({ length: 20 }, () => {
         const id = `jr-${String(++n).padStart(5, '0')}`;
-        return { id, title: `Made-up ${url.searchParams.get('q')} ${n}`, creator: 'A Made-up Maker', creator_url: 'https://www.flickr.com/people/made-up', url: `https://pictures.example/${id}.png`,
+        return { id, title: `Made-up ${url.searchParams.get('q')} ${n}`, creator: `A Made-up Maker ${n % 9}`, creator_url: 'https://www.flickr.com/people/made-up', url: `https://pictures.example/${id}.png`,
           width: 300, height: 400, license: 'by', license_version: '2.0', license_url: 'https://creativecommons.org/licenses/by/2.0/', foreign_landing_url: `https://www.flickr.com/photos/made-up/${n}` };
       });
       return Response.json({ result_count: 240, page_count: 12, results });
     }
     if (url.host === 'pictures.example') {
       const k = Number(url.pathname.replace(/\D/g, '')) || 1, colour = [(k * 53) % 200 + 30, (k * 97) % 200 + 30, (k * 31) % 200 + 30];
-      const bytes = picture(300, 400, (x, y) => (Math.hypot(x - 150, y - 200) < 110 ? colour : [230, 226, 220]));
+      // Every fourth one is a busy snapshot (a made-up jumble), which the app should pass over.
+      const bytes = k % 4 === 0 ? picture(300, 400, (x, y) => [(x * 37 + y * 11 + k) % 256, (x * x + y * 3) % 256, (x * y) % 256])
+        : picture(300, 400, (x, y) => (Math.hypot(x - 150, y - 200) < 110 ? colour : [230, 226, 220]));
       return new Response(bytes, { headers: { 'content-type': 'image/png', 'content-length': String(bytes.length) } });
     }
     if (url.host === 'api.unsplash.com') return options.headers?.Authorization === `Client-ID ${KEY}` ? Response.json({ total: 0, total_pages: 0, results: [] }) : new Response('{}', { status: 401 });
@@ -348,13 +350,13 @@ async function run(label, viewport, extra) {
     await press('[data-online="Hands"]');
     check(`${label}: internet: choosing Hands lets go of the library’s sets and says what will happen`, await page.getAttribute('[data-online="Hands"]', 'aria-pressed') === 'true'
       && await page.getAttribute('.set[data-set="Basic forms"]', 'aria-pressed') === 'false' && await page.locator('#tags').isHidden()
-      && /^From the internet: Hands\. New pictures are searched for each session\./.test(await text('#match')), await text('#match'));
+      && /^From the internet: Hands\. New pictures are searched for each session, and only clean ones are shown/.test(await text('#match')), await text('#match'));
     await shot('13-internet-start');
     await press('#go'); await page.waitForSelector('.frame:not([hidden])', { timeout: 20000 });
     await page.waitForFunction(() => { const i = document.querySelector('.frame img'); return i.complete && i.naturalWidth > 0; }, null, { timeout: 10000 }).catch(() => {});
     const credit = page.locator('.stage-credit');
     check(`${label}: internet: a picture shows, and names its work, maker and licence, via Openverse`, await loaded() && await credit.isVisible()
-      && /“Made-up .+” by A Made-up Maker, CC BY 2\.0, via Openverse/.test(await credit.innerText())
+      && /“Made-up .+” by A Made-up Maker \d, CC BY 2\.0, via Openverse/.test(await credit.innerText())
       && await page.getAttribute('.stage-credit a[href^="https://www.flickr.com/people"]', 'rel') === 'noopener noreferrer'
       && /^\/online\/openverse-jr-/.test(await page.getAttribute('.frame img', 'src')), await credit.innerText().catch(() => ''));
     await shot('14-internet-session');
@@ -369,6 +371,9 @@ async function run(label, viewport, extra) {
     await page.keyboard.press('Escape'); await page.waitForSelector('.sheet', { timeout: 10000 });
     check(`${label}: internet: the sheet credits each picture drawn`, await page.locator('.sheet-credit').count() === await page.locator('.sheet-item').count() && await page.locator('.sheet-credit').count() > 0);
     const seen = await page.evaluate(() => JSON.parse(localStorage.getItem('skilled.drawn') || '[]').filter(id => id.startsWith('openverse-')));
+    const passedOver = await page.evaluate(() => JSON.parse(localStorage.getItem('skilled.passed-over') || '[]')), number = id => Number(id.replace(/\D/g, ''));
+    check(`${label}: internet: busy pictures are passed over, and only clean ones are drawn`, passedOver.length > 0 && passedOver.every(id => number(id) % 4 === 0)
+      && seen.length > 0 && seen.every(id => number(id) % 4 !== 0), `passed over ${passedOver.join(',')} | drawn ${seen.join(',')}`);
     await page.goto(base + '/'); await page.waitForSelector('[data-online]');
     await press('#go'); await page.waitForSelector('.frame:not([hidden])', { timeout: 20000 });
     const nextOne = await page.getAttribute('.frame img', 'src');

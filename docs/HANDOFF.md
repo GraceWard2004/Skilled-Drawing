@@ -1,6 +1,6 @@
 # Hand-off: where Skilled Drawing stands
 
-*Written 29 November 2026, brought up to date 1 December 2026 at version 0.4.0, for whoever continues this
+*Written 29 November 2026, brought up to date 1 December 2026 at version 0.5.0, for whoever continues this
 work, person or assistant. Read this first, then [CONCEPT.md](CONCEPT.md). Keep this page true: change it when
 the facts change.*
 
@@ -32,7 +32,9 @@ pins inside (built outside the repository, never committed). Then the owner aske
 internet" without a huge download, from searches, so that people never run out. Version 0.4 adds **From the
 internet** (decision 18): categories searched on Openverse (no sign-up) or Unsplash (the owner's free key), one
 picture at a time, each credited. Google (closed to new users of its search service, which ends on 1 January 2027)
-and Pinterest (its rules) were ruled out.
+and Pinterest (its rules) were ruled out. Seeing Openverse's results, the owner said: "i dont want stupid random and
+not helpful photos, i want photos like the ones i gave you from pintrest, clean, centered objects/things". Version
+0.5 shows only clean pictures (decision 19).
 
 **This repository is public.** Anything committed here can be seen by anyone. See decision 10.
 
@@ -66,6 +68,8 @@ because that limit is Pinterest's own (decision 12). Do not present it to the ow
 | `server/server.mjs` | The whole server (`createApp`): the app's pages, the picture files, and nine small API routes listed at the top of the file (the ninth opens the library folder in File Explorer), and three for pictures from the internet plus `/online/<id>`. |
 | `server/library.mjs` | Reads the library folder: sets, tags, sizes, ids; reads a folder's own `_folder.json` (for the folder, and under `"pictures"` for single pictures by name); reads and writes `details.json`; puts a copy of a chosen picture into a folder (`addPicture`). |
 | `server/image-size.mjs` | Width and height of JPEG, PNG, WebP, GIF from the file's first bytes. |
+| `web/core/clean.js` | How clean a picture is as a reference: plain edges (the three plainest), more going on in the middle, weight near the centre; `clean` when the score is above 0. Pure arithmetic; the browser runs it on a tiny copy. |
+| `web/online.js` | A session's pictures from the internet: candidates from the server (three per picture wanted, up to three rounds), each judged from its tiny copy, the busy ones remembered as passed over, at most two per photographer. |
 | `server/online.mjs` | Pictures from the internet: the seven categories and their search words (`ONLINE_SETS`), the Unsplash and Openverse searches, what a search brought kept in memory for later sessions, the Unsplash key (checked, then kept in the settings file), Openverse pictures passed through (only ones it was given). |
 | `web/app.js` | The page shell and the router (the part of the address after `#`). Each page gets its own element. |
 | `web/views/` | `home` (choose and start, with **Random** and **From the internet**), `session` (the timed drawing), `sheet` (the end), `study`, `library` (with **Add pictures**, **Open the library folder** and the Unsplash key), `about`. Pictures from the internet carry their credit everywhere (`creditHtml` in `web/ui.js`). |
@@ -120,6 +124,13 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   proxy), once with the app's own code: four pictures for Action came back with their makers and CC BY 2.0
   licences, and one passed through the app as a 321 KB JPEG. A first try minutes before was refused (429, asked too
   often: the build machine's address is shared), and the app said so in words.
+- **Clean pictures only (0.5)**: 74 unit tests (the score on made-up pictures: a disc on light and on dark ground,
+  a head and shoulders running off the bottom, a busy jumble, an empty picture, a whole scene, a subject in a
+  corner; the subject words; at most three per photographer), 169 browser checks (a stand-in internet where every
+  fourth picture is a busy jumble: those are passed over and never drawn). Against the real Openverse from the build
+  machine: Hands, Portrait and Action sessions of 10, about 30 pictures looked at each, the ones kept put on a sheet
+  for the owner. They were clean, and mostly the right subject; Openverse still sent a few wrong ones (hands
+  holding money or a banana; microphones for Action, now ruled out).
 - **A library of 1,740 made-up pictures** (225 MB, laid out like the sorted board, with a note per folder) on
   the build machine, browser and app on the same machine: read in 0.3 s the first time and 0.08 s after; start
   page ready in about 0.1 s; a Random session's first picture in 0.06 s; the Library page's first 60 pictures of a
@@ -251,6 +262,20 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
     or 6 (Unsplash) a session; what a search brought and was not used waits in memory for later sessions. Pictures
     drawn are remembered by the browser and left out. Requests say `drawing-practice-app/0.4` and nothing else
     about who asks.
+19. **Only clean pictures from the internet** (owner, 1 December 2026: "clean, centered objects/things", like their
+    pins). Three things together. (a) Studio search words ("portrait black background", "hands isolated", "dancer
+    studio"…); on Openverse these alone raised the share of clean results a great deal (for example "dancer studio"
+    against "dancer"). (b) `web/core/clean.js` judges each candidate from a tiny copy in the browser (Unsplash allows
+    reading its pictures there; Openverse's come through this server) and only clean ones are shown; Landscape is
+    not judged. The app's own subject finder (`subjectMask`) was tried first: right when it says yes, but it turns
+    down plain grounds with grain or texture and every head-and-shoulders crop, so a simpler score was written and
+    set by looking at 275 of the owner's pins (copies, read only, in the build machine's scratch space) and 240
+    Openverse pictures: its top-scored pictures were clean and centred, its bottom ones clutter. It is strict on
+    purpose: some good pictures are passed over. (c) Openverse finds by loose tags (wristwatches for Hands, bees and
+    a single photo shoot for Portrait, boxer dogs and microphones for Action), so its pictures must name the
+    subject in their own title or tags (`SUBJECT_WORDS`, `about`), and a session takes at most three of one
+    photographer from the server and keeps at most two. Openverse still gets some wrong; Unsplash's search is the
+    real answer to relevance.
 
 ## Known limits
 
