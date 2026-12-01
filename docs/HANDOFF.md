@@ -106,7 +106,7 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   pictures in its folder; 1,738 carry their pin link (two had none in `pins.csv`). The app itself was not run on
   the owner's pictures: the owner's rule is to test with made-up pictures.
 - **On Windows:** the unit tests run on GitHub's Windows machine as well as its Linux one at every upload of
-  code. Every upload so far passed on both; the latest, 0.2, with 53 of 53 on each and none skipped (so the
+  code. Every upload so far passed on both; the latest, 0.3, with 59 of 59 on each and none skipped (so the
   check that a second device on the network is refused ran on Windows too). Nothing else has been tried on
   Windows.
 
