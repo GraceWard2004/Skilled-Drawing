@@ -116,7 +116,10 @@ No libraries, no build step, no database. Plain JavaScript modules, read by the 
   draws from the internet with the stand-in: the categories, a session with the credit and its links, the study
   tools reading the picture, the sheet's credits, a second session with new pictures, and the key saved and taken
   away on the Library page. **Unsplash itself was never asked**: there is no key here, and only the owner can
-  make one. Its answers are built from its documentation.
+  make one. Its answers are built from its documentation. **Openverse itself was asked** from the build machine (Linux, through its
+  proxy), once with the app's own code: four pictures for Action came back with their makers and CC BY 2.0
+  licences, and one passed through the app as a 321 KB JPEG. A first try minutes before was refused (429, asked too
+  often: the build machine's address is shared), and the app said so in words.
 - **A library of 1,740 made-up pictures** (225 MB, laid out like the sorted board, with a note per folder) on
   the build machine, browser and app on the same machine: read in 0.3 s the first time and 0.08 s after; start
   page ready in about 0.1 s; a Random session's first picture in 0.06 s; the Library page's first 60 pictures of a
